@@ -224,6 +224,19 @@ await step(hasFfmpeg ? 'vídeo de referência por link: baixa, mede e abre a tel
   }
 });
 
+await step('biblioteca de skills: criar, evitar duplicata e abrir a tela', async () => {
+  const sk = await invoke('skills.save', { category: 'animacao', name: 'Parallax em camadas', instructions: 'Mova o fundo mais devagar que o primeiro plano', tags: ['pan_left'] });
+  const dup = await win.evaluate(() => window.historiei.invoke('skills.save', { category: 'animacao', name: 'parallax  em CAMADAS' }));
+  assert(!dup.ok && dup.error.code === 'CONFLICT', 'skill duplicada aceita');
+  const list = await invoke('skills.list', { category: 'animacao' });
+  assert(list.some((x) => x.id === sk.id), 'skill não listada');
+  const st = await win.evaluate(() => window.historiei.invoke('skills.createStory', { projectId: 'x', skillIds: [], providerId: 'anthropic', model: 'm' }));
+  assert(!st.ok, 'história sem base aceita');
+  await win.getByRole('link', { name: /Biblioteca de skills/ }).click();
+  await win.getByText('Parallax em camadas').waitFor();
+  await win.screenshot({ path: join(shots, '06-skills.png') });
+});
+
 await step('saúde e logs (sem segredos)', async () => {
   const h = await invoke('health.report', { testConnections: false });
   assert(h.checks.find((c) => c.id === 'db')?.state === 'ok', 'banco não está OK');
@@ -235,7 +248,7 @@ await step('saúde e logs (sem segredos)', async () => {
 });
 
 await step('todas as telas abrem sem erro', async () => {
-  const routes = ['/', '/chat', '/stories', '/characters', '/characters?tab=world', '/styles', '/references', '/images', '/audio', '/subtitles', '/editor', '/publish', '/library', '/library?tab=media', '/jobs', '/logs', '/health', '/settings?tab=providers', '/settings?tab=backup', '/help'];
+  const routes = ['/', '/chat', '/stories', '/characters', '/characters?tab=world', '/styles', '/references', '/skills', '/images', '/audio', '/subtitles', '/editor', '/publish', '/library', '/library?tab=media', '/jobs', '/logs', '/health', '/settings?tab=providers', '/settings?tab=backup', '/help'];
   for (const r of routes) {
     await win.evaluate((h) => (window.location.hash = h), r);
     await win.waitForTimeout(600);

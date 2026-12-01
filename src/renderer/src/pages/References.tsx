@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Clapperboard, Link2, Upload, Trash2, RefreshCw, Sparkles, Palette, BookOpen, Wrench, Film, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { Library, Clapperboard, Link2, Upload, Trash2, RefreshCw, Sparkles, Palette, BookOpen, Wrench, Film, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
 import type { Job, ModelInfo, ReferenceVideo, ReferenceStatus } from '@shared/types';
 import { api, formatMs, mediaUrl, relativeTime } from '../lib/api';
 import { withCostConfirm } from '../lib/actions';
@@ -311,6 +311,24 @@ function ReferenceDetail({ id, onChanged }: { id: string; onChanged: () => Promi
               {p ? 'Analisar de novo' : 'Analisar com IA'}
             </Button>
             {p && <ProfileView reference={r} />}
+            {p && p.skills.length > 0 && (
+              <div className="rounded-lg border border-line p-3 text-sm">
+                <div className="mb-2 flex items-center gap-2">
+                  <Library className="h-4 w-4" />
+                  <span className="flex-1 font-medium">{r.skillIds.length} skill(s) somada(s) à biblioteca</span>
+                  <Button size="sm" variant="ghost" onClick={() => nav('/skills')}>
+                    Abrir biblioteca
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {p.skills.map((s) => (
+                    <Badge key={`${s.category}:${s.name}`} tone={s.category === 'audio' ? 'blue' : s.category === 'design' ? 'accent' : 'ok'}>
+                      {s.name}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </Card>
       )}

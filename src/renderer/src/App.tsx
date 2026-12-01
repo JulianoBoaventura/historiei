@@ -13,6 +13,7 @@ import { StoriesPage } from './pages/Stories';
 import { CharactersPage } from './pages/Characters';
 import { StylesPage } from './pages/Styles';
 import { ReferencesPage } from './pages/References';
+import { SkillsPage } from './pages/Skills';
 import { ImagesPage } from './pages/Images';
 import { AudioPage } from './pages/Audio';
 import { SubtitlesPage } from './pages/Subtitles';
@@ -91,6 +92,7 @@ export function App() {
           <Route path="/characters" element={<CharactersPage />} />
           <Route path="/styles" element={<StylesPage />} />
           <Route path="/references" element={<ReferencesPage />} />
+          <Route path="/skills" element={<SkillsPage />} />
           <Route path="/images" element={<ImagesPage />} />
           <Route path="/audio" element={<AudioPage />} />
           <Route path="/subtitles" element={<SubtitlesPage />} />

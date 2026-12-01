@@ -284,6 +284,7 @@ CREATE TABLE reference_videos (
   transcript_source TEXT NOT NULL DEFAULT '',
   profile TEXT,
   profile_model TEXT NOT NULL DEFAULT '',
+  skill_ids TEXT NOT NULL DEFAULT '[]',
   story_ids TEXT NOT NULL DEFAULT '[]',
   style_id TEXT,
   error TEXT,
@@ -291,6 +292,25 @@ CREATE TABLE reference_videos (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX idx_refvideos_project ON reference_videos(project_id, created_at DESC);
+
+-- Biblioteca de skills (global, reaproveitada entre projetos)
+CREATE TABLE skills (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL CHECK (category IN ('audio','animacao','design')),
+  key TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  instructions TEXT NOT NULL DEFAULT '',
+  prompt_hint TEXT NOT NULL DEFAULT '',
+  tags TEXT NOT NULL DEFAULT '[]',
+  examples TEXT NOT NULL DEFAULT '[]',
+  uses INTEGER NOT NULL DEFAULT 1,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  origin TEXT NOT NULL DEFAULT 'ai' CHECK (origin IN ('ai','user')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (category, key)
+);
 `,
   },
 ];

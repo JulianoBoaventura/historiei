@@ -552,6 +552,38 @@ export interface ReferenceProfile {
   retentionTechniques: string[];
   /** Elementos próprios do vídeo original que NÃO devem ser copiados. */
   doNotCopy: string[];
+  /** Técnicas reutilizáveis sugeridas pela IA (vão para a biblioteca de skills). */
+  skills: SkillDraft[];
+}
+
+/* ------------------------------ Biblioteca de skills ------------------------------ */
+
+export const SKILL_CATEGORIES = ['audio', 'animacao', 'design'] as const;
+export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
+
+/** Técnica reutilizável (o "como fazer"), sem conteúdo do vídeo de origem. */
+export interface SkillDraft {
+  category: SkillCategory;
+  name: string;
+  description: string;
+  /** Como aplicar a técnica — entra nos pedidos de roteiro/estilo. */
+  instructions: string;
+  /** Trecho de prompt de imagem em inglês (animação/design), opcional. */
+  promptHint: string;
+  tags: string[];
+}
+
+export interface Skill extends SkillDraft {
+  id: ID;
+  key: string;
+  /** Vídeos de referência em que a técnica apareceu. */
+  examples: Array<{ referenceId: ID; title: string; note: string; at: ISODate }>;
+  /** Quantas vezes a técnica foi observada/somada. */
+  uses: number;
+  favorite: boolean;
+  origin: 'ai' | 'user';
+  createdAt: ISODate;
+  updatedAt: ISODate;
 }
 
 export interface ReferenceVideo {
@@ -568,6 +600,8 @@ export interface ReferenceVideo {
   transcriptSource: string;
   profile: ReferenceProfile | null;
   profileModel: string;
+  /** Skills da biblioteca que esta análise criou ou reforçou. */
+  skillIds: ID[];
   storyIds: ID[];
   styleId: ID | null;
   error: string | null;

@@ -5,6 +5,8 @@
  */
 import type { CameraFx, ReferenceMetrics, ReferenceProfile, StyleCategory, StylePresetData } from '@shared/types';
 import { CAMERA_FX, STYLE_CATEGORIES } from '@shared/types';
+import { normalizeSkillDrafts, skillsPromptBlock } from './skill-logic';
+import type { Skill } from '@shared/types';
 
 /* ------------------------------- Entrada (link) ------------------------------- */
 
@@ -336,12 +338,26 @@ export const ANALYSIS_SYSTEM = [
   'Responda em português do Brasil, exceto promptSuffix e negativePrompt, que devem ser em inglês.',
 ].join('\n');
 
-export function buildAnalysisPrompt(input: { title: string; meta: { platform?: string; description?: string } | null; metrics: ReferenceMetrics; transcript: string; frameCount: number }): string {
+export function buildAnalysisPrompt(input: {
+  title: string;
+  meta: { platform?: string; description?: string } | null;
+  metrics: ReferenceMetrics;
+  transcript: string;
+  frameCount: number;
+  /** Skills já na biblioteca ("categoria: nome"), para a IA reaproveitar o nome quando for a mesma técnica. */
+  knownSkills?: string[];
+}): string {
   return [
     `# Vídeo de referência: ${input.title}${input.meta?.platform ? ` (${input.meta.platform})` : ''}`,
     input.meta?.description && `Descrição publicada (contexto, não copiar):\n${input.meta.description.slice(0, 1500)}`,
     `# Métricas medidas com FFmpeg\n${metricsSummary(input.metrics)}`,
     `# Quadros-chave\n${input.frameCount} imagens em ordem cronológica, nos instantes (ms): ${input.metrics.keyframeTimesMs.join(', ')}. A primeira é o gancho.`,
+    `# Skills
+Liste de 3 a 6 skills por categoria — técnicas REUTILIZÁVEIS em outros vídeos, nunca o conteúdo deste:
+- audio: voz e entonação, ritmo de fala, trilha, efeitos sonoros, pausas, mixagem;
+- animacao: movimento de câmera, tipo de animação, transições, ritmo de cortes, timing do gancho;
+- design: paleta, tipografia, legendas na tela, composição, elementos gráficos.
+${input.knownSkills?.length ? `Já existem na biblioteca (se for a MESMA técnica, repita exatamente o nome): ${input.knownSkills.slice(0, 150).join('; ')}` : ''}`,
     input.transcript ? `# Transcrição\n${input.transcript.slice(0, 15_000)}` : '# Transcrição\nNão disponível — deduza a narração apenas pelos quadros e pelo áudio medido.',
     `# Tarefa
 Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois, neste formato:
@@ -366,6 +382,7 @@ Responda SOMENTE com um objeto JSON válido, sem texto antes ou depois, neste fo
   "pacing": "como o ritmo evolui (use a curva de cortes)",
   "audio": {"voice": "tipo de voz e entonação", "music": "", "sfx": ""},
   "retentionTechniques": ["técnicas concretas de retenção"],
+  "skills": [{"category": "audio | animacao | design", "name": "nome curto da técnica", "description": "o que é", "instructions": "como aplicar em outro vídeo, passo a passo curto", "promptHint": "trecho de prompt de imagem em inglês (só animação/design, opcional)", "tags": ["..."]}],
   "doNotCopy": ["elementos próprios do original que não devem ser reutilizados"]
 }`,
   ]
@@ -436,6 +453,7 @@ export function normalizeProfile(raw: Record<string, unknown>): ReferenceProfile
     audio: { voice: str(audio.voice, 500), music: str(audio.music, 500), sfx: str(audio.sfx, 500) },
     retentionTechniques: strList(raw.retentionTechniques),
     doNotCopy: strList(raw.doNotCopy),
+    skills: normalizeSkillDrafts(raw.skills),
   };
 }
 
@@ -454,10 +472,19 @@ export function styleCategoryFor(medium: string): StyleCategory {
 
 /**
  * Durações-alvo das cenas da nova história, seguindo os planos do original.
- * Une os planos vizinhos mais curtos até caber no limite de cenas.
+ * Divide planos longos (máx. 6 s por cena) e une os vizinhos mais curtos até caber no limite.
  */
-export function sceneTargets(shots: Array<{ startMs: number; endMs: number }>, maxScenes = 40, minSceneMs = 1200): number[] {
-  let lens = shots.map((s) => Math.max(0, s.endMs - s.startMs)).filter((l) => l > 0);
+export function sceneTargets(shots: Array<{ startMs: number; endMs: number }>, maxScenes = 40, minSceneMs = 1200, maxSceneMs = 6000): number[] {
+  // Vídeos de motion contínuo têm poucos cortes (planos de 20 s ou mais): divide planos longos,
+  // porque cada cena do HISTORIEI vira uma imagem e uma imagem parada por 20 s não segura o ritmo.
+  let lens = shots
+    .map((s) => Math.max(0, s.endMs - s.startMs))
+    .filter((l) => l > 0)
+    .flatMap((l) => {
+      const parts = Math.max(1, Math.ceil(l / maxSceneMs));
+      const base = Math.floor(l / parts);
+      return Array.from({ length: parts }, (_, i) => (i === parts - 1 ? l - base * (parts - 1) : base));
+    });
   const merge = () => {
     let best = 0;
     let bestSum = Infinity;
@@ -477,29 +504,33 @@ export function sceneTargets(shots: Array<{ startMs: number; endMs: number }>, m
 
 export const STORY_SYSTEM = [
   'Você é um roteirista do HISTORIEI que cria histórias ORIGINAIS para vídeos curtos.',
-  'Você recebe a "fórmula" de um vídeo de referência (estética, ritmo, estrutura, gancho, narração) e uma premissa do usuário.',
+  'Você pode receber a "fórmula" de um vídeo de referência (estética, ritmo, estrutura, gancho, narração), skills da biblioteca do usuário e uma premissa.',
   'Regras obrigatórias:',
-  '- A história deve ser NOVA: enredo, personagens, nomes, cenários e falas diferentes do original. Não reutilize frases da transcrição nem itens da lista "não copiar".',
-  '- Mantenha a BASE técnica: mesma duração total, mesmo número de cenas com as durações indicadas, mesma técnica de gancho, mesma estrutura de beats, mesma densidade de narração (palavras por minuto) e o mesmo tipo de final.',
+  '- A história deve ser NOVA: enredo, personagens, nomes, cenários e falas diferentes de qualquer referência. Não reutilize frases da transcrição nem itens da lista "não copiar".',
+  '- Quando houver referência, mantenha a BASE técnica: mesma duração total, mesmo número de cenas com as durações indicadas, mesma técnica de gancho, mesma estrutura de beats, mesma densidade de narração e o mesmo tipo de final.',
+  '- Aplique as skills selecionadas de forma concreta (roteiro, narração, prompts de imagem e movimentos de câmera).',
   '- Fatos reais citados devem ser verdadeiros; quando inventar algo numa história de ficção, deixe claro que é ficção.',
   'Responda em português do Brasil, exceto imagePrompt (em inglês).',
 ].join('\n');
 
 export function buildStoryPrompt(input: {
-  profile: ReferenceProfile;
-  metrics: ReferenceMetrics;
+  profile?: ReferenceProfile | null;
+  metrics?: ReferenceMetrics | null;
   premise: string;
   title?: string;
   targetsMs: number[];
+  skills?: Array<Pick<Skill, 'category' | 'name' | 'description' | 'instructions' | 'promptHint'>>;
 }): string {
-  const { profile: p, metrics: m } = input;
-  const totalSec = Math.round(m.durationMs / 1000);
-  const wpm = m.speech?.wordsPerMinute ?? 0;
-  const targetWords = wpm ? Math.round((wpm * m.durationMs) / 60_000) : 0;
+  const p = input.profile ?? null;
+  const m = input.metrics ?? null;
+  const wpm = m?.speech?.wordsPerMinute ?? 0;
+  const targetWords = m && wpm ? Math.round((wpm * m.durationMs) / 60_000) : 0;
+  const skills = skillsPromptBlock(input.skills ?? []);
   return [
     `# Premissa do usuário\n${input.premise.trim() || 'Escolha um tema original adequado ao gênero e ao público da referência.'}`,
     input.title && `Título desejado: ${input.title}`,
-    `# Fórmula da referência
+    p &&
+      `# Fórmula da referência
 Resumo: ${p.summary}
 Gênero/tom/público: ${p.format.genre} · ${p.format.tone} · ${p.format.audience}
 Modo narrativo: ${p.format.narrativeMode}
@@ -512,10 +543,13 @@ Voz/música/efeitos: ${p.audio.voice} · ${p.audio.music} · ${p.audio.sfx}
 Técnicas de retenção: ${p.retentionTechniques.join('; ')}
 Estética (para os prompts de imagem): ${p.visual.description} · câmera: ${p.visual.camera}
 NÃO COPIAR: ${p.doNotCopy.join('; ') || '(nada listado — ainda assim, não copie o enredo)'}`,
-    `# Métricas a manter
-Duração total: ${totalSec} s
+    skills && `# Skills da biblioteca a aplicar\n${skills}`,
+    m && input.targetsMs.length
+      ? `# Métricas a manter
+Duração total: ${Math.round(m.durationMs / 1000)} s
 Cenas: exatamente ${input.targetsMs.length}, com durações (s): ${input.targetsMs.map((t) => (t / 1000).toFixed(1)).join(', ')}
-${targetWords ? `Narração: cerca de ${targetWords} palavras no total (${wpm} palavras/min).` : 'Narração: ajuste ao modo narrativo da referência.'}`,
+${targetWords ? `Narração: cerca de ${targetWords} palavras no total (${wpm} palavras/min).` : 'Narração: ajuste ao modo narrativo da referência.'}`
+      : '# Duração\nVídeo curto vertical de 30 a 60 s, com 6 a 12 cenas de 2 a 6 s cada (informe durationSec de cada cena).',
     `# Formato da resposta
 Responda SOMENTE com um objeto JSON válido:
 {"title": "", "logline": "", "synopsis": "", "genre": "", "tone": "", "audience": "", "themes": "",

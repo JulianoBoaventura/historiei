@@ -30,6 +30,8 @@ import * as updater from '../services/updater';
 import { globalSearch } from '../services/search';
 import { dashboardSummary } from '../services/dashboard';
 import * as references from '../services/references';
+import * as skills from '../services/skills';
+import { normalizeSkillDrafts } from '../services/skill-logic';
 import { ytDlpVersion } from '../services/ytdlp';
 import { getImageProvider } from '../providers/image';
 import { getSttProvider, getTtsProvider } from '../providers/audio';
@@ -200,6 +202,21 @@ export const handlers: Handlers = {
   'references.analyze': (input) => references.startAnalysis(input),
   'references.createStyle': ({ id, applyToProject }) => references.createStyleFromReference(id, applyToProject),
   'references.createStory': (input) => references.startStoryFromReference(input),
+  'skills.list': (f) => skills.listSkills(f),
+  'skills.save': (input) => skills.saveSkill(input),
+  'skills.favorite': ({ id, favorite }) => skills.setSkillFavorite(id, favorite),
+  'skills.delete': ({ id }) => {
+    skills.deleteSkill(id);
+    return true;
+  },
+  'skills.createStyle': (input) => skills.styleFromSkills(input),
+  'skills.createStory': (input) => references.startStory(input),
+  'skills.export': async ({ ids }, win) => saveTextFile(win, 'historiei-skills.json', skills.exportSkills(ids), 'Exportar biblioteca de skills'),
+  'skills.import': async (_i, win) => {
+    const [file] = await pickFiles(win, 'any', false, 'Importar skills (JSON)');
+    if (!file) return { imported: 0 };
+    return skills.importSkills(readFileSync(file, 'utf8'), normalizeSkillDrafts);
+  },
   'references.tools': async () => {
     try {
       return { ytDlp: { ok: true, detail: await ytDlpVersion() } };

@@ -25,6 +25,8 @@ import * as references from '../../../src/main/services/references';
 import { listScenes, getStory } from '../../../src/main/services/narrative';
 import { ensureBuiltinStyles, getStyle } from '../../../src/main/services/styles';
 import { getJob } from '../../../src/main/core/jobs';
+import * as skills from '../../../src/main/services/skills';
+import { mergeSkill, normalizeSkillDrafts, skillKey, skillsPromptBlock } from '../../../src/main/services/skill-logic';
 import { registerChatProviderForTesting, resetChatProvidersForTesting } from '../../../src/main/providers/ai/registry';
 import type { ChatRequest } from '../../../src/main/providers/ai/types';
 import type { ReferenceMetrics } from '@shared/types';
@@ -127,6 +129,51 @@ describe('referência: IA', () => {
   });
 });
 
+describe('biblioteca de skills: regras', () => {
+  it('identifica a mesma técnica pelo nome, sem acento nem pontuação', () => {
+    expect(skillKey('Gancho com Pergunta!')).toBe('gancho-com-pergunta');
+    expect(skillKey('  Câmera   lenta ')).toBe(skillKey('camera lenta'));
+  });
+  it('normaliza categorias e descarta repetidas ou inválidas', () => {
+    const d = normalizeSkillDrafts([
+      { category: 'Áudio', name: 'Voz grave' },
+      { category: 'audio', name: 'voz  GRAVE' },
+      { category: 'animation', name: 'Parallax' },
+      { category: 'Design gráfico', name: 'Tipografia bold' },
+      { category: 'culinária', name: 'x' },
+      { category: 'design', name: '' },
+    ]);
+    expect(d.map((s) => `${s.category}:${s.name}`)).toEqual(['audio:Voz grave', 'animacao:Parallax', 'design:Tipografia bold']);
+  });
+  it('soma uma observação preservando o texto já existente', () => {
+    const cur = { description: 'minha descrição', instructions: '', promptHint: '', tags: ['a'], examples: [{ referenceId: 'r1', title: 'v1', note: '', at: '' }], uses: 1 };
+    const inc = { category: 'design' as const, name: 'X', description: 'outra', instructions: 'faça assim', promptHint: 'bold', tags: ['b'] };
+    const m = mergeSkill(cur, inc, { referenceId: 'r2', title: 'v2', note: '', at: '' });
+    expect(m).toMatchObject({ description: 'minha descrição', instructions: 'faça assim', promptHint: 'bold', tags: ['a', 'b'], uses: 2 });
+    expect(mergeSkill(cur, inc, { referenceId: 'r1', title: 'v1', note: '', at: '' }).uses).toBe(1);
+    expect(skillsPromptBlock([{ category: 'audio', name: 'Voz', description: 'd', instructions: '', promptHint: '' }])).toContain('## Áudio\n- Voz: d');
+  });
+});
+
+describe('calibração com os Reels reais do Instagram (cortes medidos no PC do usuário)', () => {
+  it('Reel com cortes (54 s): ritmo e cenas seguem os planos', () => {
+    const r = computeRhythm(54_208, [2.4, 4.166667, 4.433333, 4.833333, 12.233333, 15.5, 36.2, 37.866667, 42.1, 46.466667]);
+    expect(r.shotCount).toBe(11);
+    expect(r.hookCuts).toBe(1);
+    const t = sceneTargets(r.shots);
+    expect(t.reduce((a, b) => a + b, 0)).toBe(54_208);
+    expect(Math.max(...t)).toBeLessThanOrEqual(6000);
+  });
+  it('Reel de motion contínuo (55 s, 1 corte detectado em 2 quadros): divide em cenas de até 6 s', () => {
+    const r = computeRhythm(55_403, [21.966667, 22]);
+    expect(r.shotCount).toBe(2);
+    const t = sceneTargets(r.shots);
+    expect(t).toHaveLength(10);
+    expect(t.reduce((a, b) => a + b, 0)).toBe(55_403);
+    expect(Math.max(...t)).toBeLessThanOrEqual(6000);
+  });
+});
+
 /* ------------------- Integração: vídeo real medido com FFmpeg ------------------- */
 
 const hasFfmpeg = (() => {
@@ -201,7 +248,7 @@ describe.runIf(hasFfmpeg)('referência ponta a ponta (FFmpeg real, IA substituí
         const isStory = req.system?.includes('roteirista');
         const body = isStory
           ? { title: 'O farol que piscava', logline: 'l', script: 's', scenes: [1, 2, 3].map((i) => ({ title: `Cena ${i}`, narration: `n${i}`, imagePrompt: 'lighthouse', cameraFx: 'zoom_out', durationSec: 9 })) }
-          : { summary: 'Animação 2D com cortes a cada 2 s', visual: { medium: 'cartoon', promptSuffix: 'flat 2D cartoon', cameraFx: 'pan_right', captionStyle: 'sentence' }, structure: { hook: { technique: 'pergunta' }, beats: [{ name: 'Gancho', startSec: 0, endSec: 2, purpose: 'prender' }] }, doNotCopy: ['nome do canal'] };
+          : { summary: 'Animação 2D com cortes a cada 2 s', visual: { medium: 'cartoon', promptSuffix: 'flat 2D cartoon', cameraFx: 'pan_right', captionStyle: 'sentence' }, structure: { hook: { technique: 'pergunta' }, beats: [{ name: 'Gancho', startSec: 0, endSec: 2, purpose: 'prender' }] }, doNotCopy: ['nome do canal'], skills: [{ category: 'animacao', name: 'Corte seco a cada 2 s', instructions: 'Troque de plano a cada 2 s', tags: ['pan_right'] }, { category: 'áudio', name: 'Trilha contínua', instructions: 'Música do início ao fim' }, { category: 'design', name: 'Paleta alto contraste', promptHint: 'high contrast palette' }, { category: '???', name: 'inválida' }] };
         return { text: JSON.stringify(body), usage: { inputTokens: 10, outputTokens: 10 }, stopReason: 'end_turn', model: req.model };
       },
     }));
@@ -238,8 +285,48 @@ describe.runIf(hasFfmpeg)('referência ponta a ponta (FFmpeg real, IA substituí
     }
     expect(references.getReference(ref.id).storyIds).toEqual([storyId]);
 
+    // Biblioteca de skills: a análise somou 3 skills (a de categoria inválida foi descartada)
+    const lib = skills.listSkills();
+    expect(lib.map((s) => s.category).sort()).toEqual(['animacao', 'audio', 'design']);
+    expect(references.getReference(ref.id).skillIds).toHaveLength(3);
+    expect(seen[1]!.messages[0]!.content).not.toContain('Skills da biblioteca');
+    // Re-analisar a MESMA referência não conta duas vezes
+    await waitJob(references.startAnalysis({ id: ref.id, providerId: 'anthropic', model: 'm', confirmCost: true }).id);
+    expect(skills.listSkills().every((s) => s.uses === 1)).toBe(true);
+    expect(seen[2]!.messages[0]!.content).toContain('animacao: Corte seco a cada 2 s');
+    // Uma segunda referência com a mesma técnica reforça em vez de duplicar
+    const second = references.addFromFile(p.id, video);
+    await waitJob(second.job.id);
+    await waitJob(references.startAnalysis({ id: second.reference.id, providerId: 'anthropic', model: 'm', confirmCost: true }).id);
+    const after = skills.listSkills();
+    expect(after).toHaveLength(3);
+    expect(after.every((s) => s.uses === 2)).toBe(true);
+
+    // História só com skills (sem referência): a IA escolhe a duração
+    const ids = after.map((s) => s.id);
+    expect(() => references.startStory({ projectId: p.id, skillIds: [], providerId: 'anthropic', model: 'm', premise: 'x', confirmCost: true })).toThrow(/skill/);
+    const kj = await waitJob(references.startStory({ projectId: p.id, skillIds: ids, providerId: 'anthropic', model: 'm', premise: 'um barco de papel', confirmCost: true }).id);
+    expect(kj.error).toBeNull();
+    const skillPrompt = seen[seen.length - 1]!.messages[0]!.content;
+    expect(skillPrompt).toContain('# Skills da biblioteca a aplicar');
+    expect(skillPrompt).toContain('Troque de plano a cada 2 s');
+    expect(skillPrompt).not.toContain('Fórmula da referência');
+    const kScenes = listScenes((kj.result as { storyId: string }).storyId);
+    expect(kScenes.map((s) => s.durationMs)).toEqual([9000, 9000, 9000]);
+
+    // Estilo a partir das skills de animação/design (áudio ignorado)
+    const st = skills.styleFromSkills({ ids, name: 'Estilo das skills', projectId: null });
+    expect(st.data.promptSuffix).toBe('high contrast palette');
+    expect(st.data.defaultCameraFx).toBe('pan_right');
+    expect(() => skills.styleFromSkills({ ids: [after.find((s) => s.category === 'audio')!.id], name: 'x' })).toThrow(/animação/);
+
+    // Exportar e importar em outra biblioteca soma sem duplicar
+    const json = skills.exportSkills([]);
+    expect(skills.importSkills(json, normalizeSkillDrafts).imported).toBe(3);
+    expect(skills.listSkills()).toHaveLength(3);
+
     references.deleteReference(ref.id, true);
-    expect(references.listReferences(p.id)).toHaveLength(0);
+    expect(references.listReferences(p.id)).toHaveLength(1);
     expect(getStory(storyId).id).toBe(storyId);
   }, 60_000);
 

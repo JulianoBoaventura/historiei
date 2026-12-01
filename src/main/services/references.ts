@@ -22,6 +22,7 @@ import { DEFAULT_TEXT_STYLE } from './settings';
 import { getStyle, saveStyle } from './styles';
 import { recordUsage } from './usage';
 import { downloadWithYtDlp } from './ytdlp';
+import { absorbSkills, getSkills, listSkills } from './skills';
 import {
   ANALYSIS_SYSTEM,
   STORY_SYSTEM,
@@ -55,7 +56,7 @@ import {
  * É um recurso opcional e separado: o fluxo normal de histórias não depende dele.
  */
 
-export const REFERENCE_SPEC: TableSpec = { table: 'reference_videos', json: ['meta', 'metrics', 'profile', 'storyIds'] };
+export const REFERENCE_SPEC: TableSpec = { table: 'reference_videos', json: ['meta', 'metrics', 'profile', 'storyIds', 'skillIds'] };
 
 /** Analisa no máximo os 15 primeiros minutos (referências costumam ser vídeos curtos). */
 const MAX_ANALYSIS_SEC = 900;
@@ -128,6 +129,7 @@ function newReference(projectId: string, init: Pick<ReferenceVideo, 'title' | 's
     transcriptSource: '',
     profile: null,
     profileModel: '',
+    skillIds: [],
     storyIds: [],
     styleId: null,
     error: null,
@@ -422,7 +424,8 @@ export function startAnalysis(input: {
           ctx.progress(0.35, 'Enviando quadros e métricas à IA');
           const frames = referenceFrames(ref.id);
           const images: ChatImage[] = frames.map((f) => ({ mime: 'image/jpeg', base64: f.dataUrl.slice(f.dataUrl.indexOf(',') + 1) }));
-          const prompt = buildAnalysisPrompt({ title: cur.meta?.originalTitle ?? cur.title, meta: cur.meta, metrics, transcript: cur.transcript, frameCount: images.length });
+          const knownSkills = listSkills().map((s) => `${s.category}: ${s.name}`);
+          const prompt = buildAnalysisPrompt({ title: cur.meta?.originalTitle ?? cur.title, meta: cur.meta, metrics, transcript: cur.transcript, frameCount: images.length, knownSkills });
           log({
             category: 'ai',
             action: 'reference.analyze.request',
@@ -446,8 +449,9 @@ export function startAnalysis(input: {
               hint: 'Tente de novo ou escolha um modelo com suporte a imagens (visão).',
             });
           const profile = normalizeProfile(json);
-          patchReference(ref.id, { profile, profileModel: `${input.providerId}/${r.model}`, status: 'analyzed', error: null });
-          return { referenceId: ref.id };
+          const absorbed = absorbSkills(profile.skills, { referenceId: ref.id, title: cur.meta?.originalTitle ?? cur.title });
+          patchReference(ref.id, { profile, profileModel: `${input.providerId}/${r.model}`, skillIds: absorbed.ids, status: 'analyzed', error: null });
+          return { referenceId: ref.id, skillsAdded: absorbed.added, skillsReinforced: absorbed.reinforced };
         },
         prevStatus === 'analyzed' ? 'analyzed' : 'ready',
       ),
@@ -492,29 +496,60 @@ export function startStoryFromReference(input: {
   model: string;
   premise: string;
   title?: string;
+  skillIds?: string[];
   confirmCost: boolean;
 }): Job {
   const ref = getReference(input.id);
-  const profile = requireProfile(ref);
+  requireProfile(ref);
   if (!ref.metrics) throw new AppError('VALIDATION', 'A referência ainda não foi medida.');
+  return startStory({ ...input, projectId: ref.projectId, referenceId: ref.id });
+}
+
+/**
+ * Cria uma história nova com IA a partir de uma base: um vídeo de referência
+ * (fórmula + métricas), skills da biblioteca, ou os dois.
+ */
+export function startStory(input: {
+  projectId: string;
+  referenceId?: string | null;
+  skillIds?: string[];
+  providerId: string;
+  model: string;
+  premise: string;
+  title?: string;
+  confirmCost: boolean;
+}): Job {
+  getProject(input.projectId);
+  const ref = input.referenceId ? getReference(input.referenceId) : null;
+  const skills = getSkills(input.skillIds ?? []);
+  if (!ref && !skills.length) throw new AppError('VALIDATION', 'Escolha um vídeo de referência ou ao menos uma skill.');
+  if (ref) requireProfile(ref);
   requireCostConfirmation(input.confirmCost, 'Criar a história com IA', input.providerId);
-  const metrics = ref.metrics;
-  const targets = sceneTargets(metrics.shots, 40);
+  const profile = ref?.profile ?? null;
+  const metrics = ref?.metrics ?? null;
+  const targets = metrics ? sceneTargets(metrics.shots, 40) : [];
+  const fallbackFx = profile && isCameraFx(profile.visual.cameraFx) ? profile.visual.cameraFx : 'zoom_in';
   return enqueue({
-    kind: 'reference.story',
-    title: `Nova história a partir de referência — ${input.title || input.premise.slice(0, 40) || ref.title}`,
+    kind: 'story.fromBase',
+    title: `Nova história${ref ? ' a partir de referência' : ' com skills'} — ${input.title || input.premise.slice(0, 40) || ref?.title || ''}`,
     category: 'story',
-    projectId: ref.projectId,
+    projectId: input.projectId,
     run: async (ctx) => {
       ctx.progress(0.1, 'Escrevendo a nova história');
-      const prompt = buildStoryPrompt({ profile, metrics, premise: input.premise, title: input.title, targetsMs: targets });
+      const prompt = buildStoryPrompt({ profile, metrics, premise: input.premise, title: input.title, targetsMs: targets, skills });
       const r = await getChatProvider(input.providerId).chat({ model: input.model, system: STORY_SYSTEM, messages: [{ role: 'user', content: prompt }], maxTokens: 32_000, signal: ctx.signal });
-      recordUsage({ providerId: input.providerId, model: r.model, operation: 'reference.story', usage: r.usage, projectId: ref.projectId, correlationId: ctx.correlationId });
+      recordUsage({ providerId: input.providerId, model: r.model, operation: 'story.fromBase', usage: r.usage, projectId: input.projectId, correlationId: ctx.correlationId });
       const json = extractJsonObject(r.text);
       if (!json) throw new AppError('PROVIDER_ERROR', 'A IA não devolveu a história no formato esperado.', { hint: 'Tente de novo ou use outro modelo.' });
-      const g = normalizeGeneratedStory(json, targets, isCameraFx(profile.visual.cameraFx) ? profile.visual.cameraFx : 'zoom_in');
+      const g = normalizeGeneratedStory(json, targets, fallbackFx);
       ctx.progress(0.8, 'Salvando história e cenas');
-      const story = createStory(ref.projectId, input.title?.trim() || g.title);
+      const story = createStory(input.projectId, input.title?.trim() || g.title);
+      const base = [
+        ref && metrics && `vídeo de referência "${ref.meta?.originalTitle ?? ref.title}" (${(metrics.durationMs / 1000).toFixed(0)} s, ${targets.length} cenas)`,
+        skills.length && `skills: ${skills.map((s) => s.name).join(', ')}`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
       updateStory(
         story.id,
         {
@@ -524,13 +559,13 @@ export function startStoryFromReference(input: {
           tone: g.tone,
           audience: g.audience,
           themes: g.themes,
-          structure: [g.structure, `\n---\nBase técnica: vídeo de referência "${ref.meta?.originalTitle ?? ref.title}" (${(metrics.durationMs / 1000).toFixed(0)} s, ${targets.length} cenas).`].join('\n'),
+          structure: `${g.structure}\n\n---\nBase técnica: ${base}.`,
           script: g.script,
           status: 'draft',
         },
-        { origin: 'ai', note: 'Criada a partir de vídeo de referência' },
+        { origin: 'ai', note: ref ? 'Criada a partir de vídeo de referência' : 'Criada com skills da biblioteca' },
       );
-      const styleId = ref.styleId && safeStyleExists(ref.styleId) ? ref.styleId : null;
+      const styleId = ref?.styleId && safeStyleExists(ref.styleId) ? ref.styleId : null;
       for (const sc of g.scenes) {
         createScene(story.id, sc.title, {
           summary: sc.summary,
@@ -542,9 +577,11 @@ export function startStoryFromReference(input: {
           styleId,
         });
       }
-      const fresh = getReference(ref.id);
-      patchReference(ref.id, { storyIds: [...new Set([...(fresh.storyIds ?? []), story.id])] });
-      log({ category: 'story', action: 'reference.story', status: 'ok', projectId: ref.projectId, correlationId: ctx.correlationId, message: `História criada a partir da referência: ${story.title}`, details: { scenes: g.scenes.length } });
+      if (ref) {
+        const fresh = getReference(ref.id);
+        patchReference(ref.id, { storyIds: [...new Set([...(fresh.storyIds ?? []), story.id])] });
+      }
+      log({ category: 'story', action: 'story.fromBase', status: 'ok', projectId: input.projectId, correlationId: ctx.correlationId, message: `História criada (${base}): ${story.title}`, details: { scenes: g.scenes.length } });
       return { storyId: story.id, scenes: g.scenes.length };
     },
   });
