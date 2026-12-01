@@ -1,0 +1,18 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+# Segredos nunca devem ser versionados
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+# Dados locais de teste
+.historiei-dev/
+test-results/

@@ -1,0 +1,124 @@
+import { spawn, execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { app } from 'electron';
+import { AppError } from '../core/errors';
+import { getSettings } from './settings';
+
+/**
+ * Localiza FFmpeg/FFprobe na ordem:
+ * 1. Caminho configurado pelo usuário;
+ * 2. Binário empacotado com o instalador (resources/ffmpeg);
+ * 3. PATH do sistema.
+ * Os processos são sempre iniciados com argumentos em array (sem shell), evitando injeção.
+ */
+export function resolveBinary(name: 'ffmpeg' | 'ffprobe'): string {
+  const s = getSettings();
+  const configured = name === 'ffmpeg' ? s.ffmpegPath : s.ffprobePath;
+  if (configured && existsSync(configured)) return configured;
+  const exe = process.platform === 'win32' ? `${name}.exe` : name;
+  const bundled = app.isPackaged ? join(process.resourcesPath, 'ffmpeg', exe) : join(app.getAppPath(), 'resources', 'ffmpeg', exe);
+  if (existsSync(bundled)) return bundled;
+  return name; // PATH
+}
+
+export function ffmpegVersion(name: 'ffmpeg' | 'ffprobe' = 'ffmpeg'): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(resolveBinary(name), ['-version'], { timeout: 10_000, windowsHide: true }, (err, stdout) => {
+      if (err) reject(new AppError('FFMPEG', `${name} não encontrado ou não executável.`, { hint: ffmpegHint() }));
+      else resolve(stdout.split('\n')[0]?.trim() ?? '');
+    });
+  });
+}
+
+export function ffmpegHint(): string {
+  return 'Instale o FFmpeg (https://ffmpeg.org/download.html) ou informe o caminho do ffmpeg.exe/ffprobe.exe em Configurações → Mídia. O instalador oficial do HISTORIEI já inclui o FFmpeg.';
+}
+
+export interface ProbeResult {
+  durationMs: number | null;
+  width: number | null;
+  height: number | null;
+  hasVideo: boolean;
+  hasAudio: boolean;
+  formatName: string;
+}
+
+export function probe(file: string): Promise<ProbeResult> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      resolveBinary('ffprobe'),
+      ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', file],
+      { timeout: 30_000, windowsHide: true, maxBuffer: 10 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return reject(new AppError('FFMPEG', 'Não foi possível analisar o arquivo de mídia.', { hint: ffmpegHint(), cause: err }));
+        try {
+          const j = JSON.parse(stdout) as {
+            format?: { duration?: string; format_name?: string };
+            streams?: Array<{ codec_type?: string; width?: number; height?: number; duration?: string; codec_name?: string }>;
+          };
+          const v = j.streams?.find((s) => s.codec_type === 'video' && s.codec_name !== 'mjpeg' && s.codec_name !== 'png');
+          const img = j.streams?.find((s) => s.codec_type === 'video');
+          const a = j.streams?.find((s) => s.codec_type === 'audio');
+          const dur = Number(j.format?.duration ?? v?.duration ?? a?.duration);
+          resolve({
+            durationMs: Number.isFinite(dur) && dur > 0 ? Math.round(dur * 1000) : null,
+            width: (v ?? img)?.width ?? null,
+            height: (v ?? img)?.height ?? null,
+            hasVideo: Boolean(v),
+            hasAudio: Boolean(a),
+            formatName: j.format?.format_name ?? '',
+          });
+        } catch (e) {
+          reject(new AppError('FFMPEG', 'Saída inválida do ffprobe.', { cause: e }));
+        }
+      },
+    );
+  });
+}
+
+/**
+ * Executa o FFmpeg com progresso (via -progress pipe:1) e cancelamento.
+ * totalMs permite calcular a fração concluída.
+ */
+export function runFfmpeg(
+  args: string[],
+  opts: { signal?: AbortSignal; totalMs?: number; onProgress?: (fraction: number) => void; cwd?: string } = {},
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(resolveBinary('ffmpeg'), ['-hide_banner', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats', ...args], {
+      windowsHide: true,
+      cwd: opts.cwd,
+    });
+    let stderr = '';
+    let buf = '';
+    proc.stdout.on('data', (d: Buffer) => {
+      buf += d.toString();
+      const lines = buf.split('\n');
+      buf = lines.pop() ?? '';
+      for (const line of lines) {
+        const m = line.match(/^out_time_(?:us|ms)=(\d+)/);
+        if (m && opts.totalMs && opts.onProgress) {
+          const us = Number(m[1]);
+          opts.onProgress(Math.min(0.999, us / 1000 / opts.totalMs));
+        }
+      }
+    });
+    proc.stderr.on('data', (d: Buffer) => {
+      stderr = (stderr + d.toString()).slice(-8000);
+    });
+    const onAbort = () => proc.kill('SIGKILL');
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+    proc.on('error', (err) => {
+      opts.signal?.removeEventListener('abort', onAbort);
+      reject(new AppError('FFMPEG', 'Não foi possível iniciar o FFmpeg.', { hint: ffmpegHint(), cause: err }));
+    });
+    proc.on('close', (code) => {
+      opts.signal?.removeEventListener('abort', onAbort);
+      if (opts.signal?.aborted) return reject(new AppError('CANCELLED', 'Renderização cancelada.'));
+      if (code === 0) return resolve();
+      const lastLines = stderr.trim().split('\n').slice(-6).join('\n');
+      reject(new AppError('FFMPEG', `FFmpeg terminou com erro (código ${code}).`, { details: { stderr: lastLines } }));
+    });
+  });
+}
