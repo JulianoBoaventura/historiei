@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 export const app = {
   getVersion: () => '0.0.0-test',
   getPath: () => tmpdir(),
+  getAppPath: () => process.cwd(),
   isPackaged: false,
   relaunch: () => undefined,
   exit: () => undefined,

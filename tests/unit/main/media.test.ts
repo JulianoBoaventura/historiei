@@ -1,4 +1,4 @@
-import { buildAss, cameraExpr, finishFilters, highlightAss, hexToAss } from '../../../src/main/services/render';
+import { buildAss, cameraExpr, finishFilters, highlightAss, hexToAss, videoCodecArgs } from '../../../src/main/services/render';
 import { wordsToCues } from '../../../src/main/services/subtitles';
 import { mapZernioStatus, buildCaption } from '../../../src/main/services/publishing';
 import { charsToWords } from '../../../src/main/providers/audio';
@@ -37,6 +37,22 @@ describe('render', () => {
     const f = finishFilters(doc).join(',');
     expect(f).toMatch(/eq=|noise=|vignette=/);
     expect(finishFilters(null)).toEqual([]);
+  });
+  it('calor do estilo usa tabela YUV (rápida), não colorbalance', () => {
+    const doc = { ...BUILTIN_STYLES[0]!, builtin: true, createdAt: '', updatedAt: '', data: { ...(BUILTIN_STYLES[0]!.data as StylePreset['data']) } } as StylePreset;
+    doc.data = { ...doc.data, finish: { ...doc.data.finish, warmth: 0.5 } };
+    const f = finishFilters(doc).join(',');
+    expect(f).toContain('lutyuv=');
+    expect(f).not.toContain('colorbalance');
+  });
+  it('argumentos do encoder: CPU e GPUs mantêm a mesma taxa', () => {
+    const cpu = videoCodecArgs({ kind: 'cpu', preset: 'veryfast' }, '12M');
+    expect(cpu).toEqual(expect.arrayContaining(['libx264', 'veryfast', '12M', '24M']));
+    expect(videoCodecArgs({ kind: 'nvenc' }, '12M')).toEqual(expect.arrayContaining(['h264_nvenc', '12M']));
+    expect(videoCodecArgs({ kind: 'qsv' }, '6M')).toEqual(expect.arrayContaining(['h264_qsv', 'nv12', '12M']));
+    expect(videoCodecArgs({ kind: 'amf' }, '6M')).toContain('h264_amf');
+    // preset desconhecido volta para o padrão
+    expect(videoCodecArgs({ kind: 'cpu', preset: 'ultra' as never }, '6M')).toContain('medium');
   });
 });
 

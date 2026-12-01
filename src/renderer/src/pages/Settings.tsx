@@ -358,6 +358,29 @@ function Media({ s }: { s: AppSettings }) {
           </Field>
         ))}
       </Card>
+      <Card title="Velocidade do render">
+        <p className="mb-3 text-sm text-muted">
+          Codificar o vídeo pela placa de vídeo (GPU) libera o processador e costuma deixar o render 2 a 4 vezes mais rápido. Em “Automático”, o HISTORIEI testa a GPU e volta para a CPU se ela falhar. Veja o que foi detectado em Saúde do sistema.
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Codificador de vídeo">
+            <Select value={s.render.encoder} onChange={(e) => update({ render: { ...s.render, encoder: e.target.value as AppSettings['render']['encoder'] } })}>
+              <option value="auto">Automático (GPU quando disponível)</option>
+              <option value="nvenc">NVIDIA (NVENC)</option>
+              <option value="qsv">Intel (Quick Sync)</option>
+              <option value="amf">AMD (AMF)</option>
+              <option value="cpu">Somente CPU</option>
+            </Select>
+          </Field>
+          <Field label="Velocidade na CPU (sem GPU)">
+            <Select value={s.render.cpuPreset} onChange={(e) => update({ render: { ...s.render, cpuPreset: e.target.value as AppSettings['render']['cpuPreset'] } })}>
+              <option value="medium">Qualidade máxima (mais lento)</option>
+              <option value="fast">Equilibrado</option>
+              <option value="veryfast">Rápido (cerca de 2× mais rápido)</option>
+            </Select>
+          </Field>
+        </div>
+      </Card>
       <Card title="Fila e editor">
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Tarefas simultâneas">

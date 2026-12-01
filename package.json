@@ -24,7 +24,8 @@
     "audit:secrets": "node scripts/scan-secrets.mjs",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "dist:dir": "npm run build && electron-builder --dir --publish never",
-    "release": "npm run build && electron-builder --win --publish always"
+    "release": "npm run build && electron-builder --win --publish always",
+    "bench:render": "node tests/bench/bench.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
