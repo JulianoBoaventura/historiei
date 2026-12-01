@@ -1,7 +1,7 @@
 {
   "name": "historiei",
   "productName": "HISTORIEI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "HISTORIEI — estúdio desktop de criação audiovisual com IA. Sua imaginação. Sua história. Sua produção.",
   "main": "./out/main/index.js",
   "author": "Juliano Boaventura",
