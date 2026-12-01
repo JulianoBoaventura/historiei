@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Composition, RenderPreset } from '@shared/types';
@@ -82,4 +82,38 @@ describe('render em trechos', () => {
       t.cleanup();
     }
   }, 60_000);
+
+  it.skipIf(!hasFfmpeg)('corte forçado no meio de clipes dá o mesmo vídeo que o render único', async () => {
+    const t = setupTestData();
+    try {
+      const dir = join(t.root, 'm');
+      mkdirSync(dir);
+      const ff = (...a: string[]) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
+      ff('-f', 'lavfi', '-i', 'testsrc2=s=320x568:r=30:d=12', '-pix_fmt', 'yuv420p', join(dir, 'bg.mp4'));
+      ff('-f', 'lavfi', '-i', 'mandelbrot=s=400x700', '-frames:v', '1', join(dir, 'a.jpg'));
+      // vídeo de fundo de 12 s e, por cima, imagens de 1,5 s: nenhum ponto de corte limpo
+      const c = comp([clip('bg', 0, 12_000)]);
+      c.tracks.splice(1, 0, { id: 'v2', kind: 'video', name: 'V2', muted: false, clips: Array.from({ length: 8 }, (_, i) => clip('img', i * 1500, 1500, { cameraFx: 'zoom_in', fadeOutMs: 300 })) } as never);
+      const media = new Map<string, MediaInfo>([
+        ['bg', { path: join(dir, 'bg.mp4'), kind: 'video', hasAudio: false }],
+        ['img', { path: join(dir, 'a.jpg'), kind: 'image', hasAudio: false }],
+      ]);
+      const preset = { id: 'x', label: 'x', width: 320, height: 568, fps: 30, videoBitrate: '4M', audioBitrate: '128k', maxDurationSec: null } as RenderPreset;
+      const render = async (segmentMs: number, name: string) => {
+        const plan = buildRenderPlan({ composition: c, preset, media, style: null, captionStyle: DEFAULT_TEXT_STYLE, cues: [], loudnessNormalize: false, output: join(t.root, name), segmentMs });
+        const work = join(t.root, `w_${name}`);
+        mkdirSync(work);
+        await executePlan(plan, { work, parallel: 2 });
+        return plan.segments.length;
+      };
+      expect(await render(1000, 'trechos.mp4')).toBeGreaterThan(1);
+      expect(await render(60_000, 'unico.mp4')).toBe(1);
+      // compara os dois vídeos quadro a quadro (PSNR médio alto = praticamente idênticos)
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-i', join(t.root, 'trechos.mp4'), '-i', join(t.root, 'unico.mp4'), '-lavfi', 'psnr', '-f', 'null', '-']);
+      const avg = Number(/average:([\d.]+|inf)/.exec(r.stderr.toString())?.[1]?.replace('inf', '99'));
+      expect(avg).toBeGreaterThan(30);
+    } finally {
+      t.cleanup();
+    }
+  }, 120_000);
 });

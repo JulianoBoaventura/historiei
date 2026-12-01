@@ -216,9 +216,10 @@ export interface Segment {
 export const SEGMENT_TARGET_MS = 30_000;
 
 /**
- * Divide a timeline em trechos de ~targetMs, cortando só onde nenhum clipe de vídeo/imagem
+ * Divide a timeline em trechos de ~targetMs, de preferência onde nenhum clipe de vídeo/imagem
  * atravessa o corte (o resultado fica idêntico ao de um render único). Legendas e textos
- * são recortados por trecho, então podem atravessar cortes. Sem ponto de corte, vira um trecho só.
+ * são recortados por trecho, então podem atravessar cortes. Um clipe único sem nada por cima
+ * não tem pontos de corte e vira um trecho só.
  */
 export function planSegments(comp: Pick<Composition, 'tracks'>, totalMs: number, targetMs = SEGMENT_TARGET_MS): Segment[] {
   const vclips = comp.tracks.filter((t) => t.kind === 'video' && !t.muted).flatMap((t) => t.clips);
@@ -227,7 +228,10 @@ export function planSegments(comp: Pick<Composition, 'tracks'>, totalMs: number,
   const out: Segment[] = [];
   let s = 0;
   for (const t of cuts) {
-    if (t - s >= targetMs && totalMs - t >= targetMs / 3 && !crosses(t)) {
+    // Corte limpo quando possível; sem corte limpo por muito tempo (ex.: um vídeo de fundo longo
+    // sob várias imagens), corta mesmo assim: o trecho seguinte continua os clipes do ponto exato.
+    // Isso também mantém a linha de comando de cada FFmpeg curta (o Windows limita a 32.767 caracteres).
+    if (t - s >= targetMs && totalMs - t >= targetMs / 3 && (!crosses(t) || t - s >= targetMs * 4)) {
       out.push({ start: s, end: t });
       s = t;
     }
