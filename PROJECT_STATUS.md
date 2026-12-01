@@ -14,7 +14,6 @@ O aplicativo está completo do ponto de vista de estrutura e fluxo: 17 telas, 10
 - Instalador: `release/HISTORIEI-Setup.exe` (≈111 MB) gerado com makensis nativo — instalação no Windows ainda não testada
 
 ## Bloqueios e dependências do usuário
-- Criar o repositório privado `JulianoBoaventura/historiei` e anexá-lo à sessão para o primeiro push e o CI.
 - Chaves de API (Anthropic/OpenAI/Gemini/OpenRouter, ElevenLabs, Zernio) para validar as integrações.
 - FFmpeg no PC (ou embutido no build) para renderizar.
 - Certificado de assinatura de código (opcional, custo).
