@@ -1,5 +1,13 @@
 # Changelog
 
+## [Não lançado] — vídeos de referência e skills
+### Adicionado
+- **Vídeos de referência** (tela própria, opcional): cole o link de um vídeo (Instagram, TikTok, YouTube, Kwai, Vimeo — via yt-dlp — ou link direto .mp4) ou importe um arquivo. O HISTORIEI mede localmente com FFmpeg os cortes, a duração dos planos, o ritmo, o gancho, a cor, o som e a fala, e extrai quadros-chave. Sob confirmação de custo, a IA (modelo com visão) descreve a fórmula: estética, estrutura, gancho, ritmo, narração e o que não copiar. Da fórmula saem um estilo visual e uma história nova e original com as mesmas durações de cena.
+- **Biblioteca de skills** (tela própria): cada análise de vídeo soma técnicas reutilizáveis de áudio, animação e design gráfico, sem duplicar (a mesma técnica é reforçada e mostra em quantos vídeos apareceu). Dá para criar e editar skills, favoritar, exportar/importar em JSON, criar um estilo visual com elas e gerar uma história nova com as skills escolhidas, com ou sem um vídeo de referência.
+- Calibração com Reels reais do Instagram: vídeos de motion contínuo (poucos cortes) agora viram cenas de até 6 s.
+- Provedores de chat aceitam imagens nas mensagens (Anthropic, OpenAI/OpenRouter, Gemini).
+- Saúde do sistema mostra o yt-dlp (opcional).
+
 ## [Não lançado] — usabilidade (01/12/2026)
 ### Corrigido
 - Telas apertadas na janela mínima (1024×680): Histórias, Cenas, Personagens, Legendas, Configurações, Editor, Publicação, Imagens e Estilos se reorganizam pela largura disponível. O assistente vira gaveta lateral abaixo de 1360 px.

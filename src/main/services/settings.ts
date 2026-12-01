@@ -32,6 +32,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultChatModel: '',
   ffmpegPath: '',
   ffprobePath: '',
+  ytDlpPath: '',
+  ytDlpCookiesBrowser: '',
   maxConcurrentJobs: 2,
   backup: { autoEnabled: true, intervalHours: 24, retention: 10, directory: '', includeMedia: false },
   updates: { channel: 'stable', autoCheck: true, autoDownload: false },

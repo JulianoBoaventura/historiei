@@ -44,7 +44,17 @@ export function createOpenAICompatibleProvider(opts: {
     async chat(req: ChatRequest): Promise<ChatResult> {
       const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [];
       if (req.system) messages.push({ role: 'system', content: req.system });
-      for (const m of req.messages) messages.push({ role: m.role, content: m.content });
+      for (const m of req.messages) {
+        if (m.role === 'user' && m.images?.length) {
+          messages.push({
+            role: 'user',
+            content: [
+              ...m.images.map((img) => ({ type: 'image_url' as const, image_url: { url: `data:${img.mime};base64,${img.base64}`, detail: 'low' as const } })),
+              { type: 'text' as const, text: m.content },
+            ],
+          });
+        } else messages.push({ role: m.role, content: m.content });
+      }
       const stream = await client.chat.completions.create(
         {
           model: req.model,

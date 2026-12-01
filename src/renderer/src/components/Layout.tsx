@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import {
   LayoutDashboard, MessageSquare, BookOpen, Users, Palette, Image, AudioLines, Captions, Clapperboard, FolderKanban,
-  Send, ListChecks, ScrollText, Activity, Settings, HelpCircle, Search, CheckCircle2, AlertTriangle, Info, XCircle, X, Loader2,
+  Send, Film, Library, ListChecks, ScrollText, Activity, Settings, HelpCircle, Search, CheckCircle2, AlertTriangle, Info, XCircle, X, Loader2,
 } from 'lucide-react';
 import { useApp } from '../store/app';
 import { useT, type TKey } from '../i18n';
@@ -20,6 +20,8 @@ const NAV: Array<{ group: TKey; items: Array<{ to: string; key: TKey; icon: Reac
       { to: '/stories', key: 'nav.stories', icon: <BookOpen className="h-4 w-4" />, shortcut: '3' },
       { to: '/characters', key: 'nav.characters', icon: <Users className="h-4 w-4" />, shortcut: '4' },
       { to: '/styles', key: 'nav.styles', icon: <Palette className="h-4 w-4" /> },
+      { to: '/references', key: 'nav.references', icon: <Film className="h-4 w-4" /> },
+      { to: '/skills', key: 'nav.skills', icon: <Library className="h-4 w-4" /> },
     ],
   },
   {

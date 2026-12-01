@@ -3,6 +3,14 @@ import type { ModelInfo, TokenUsage } from '@shared/types';
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
+  /** Imagens anexadas à mensagem (visão). Só para modelos multimodais. */
+  images?: ChatImage[];
+}
+
+export interface ChatImage {
+  mime: 'image/jpeg' | 'image/png' | 'image/webp';
+  /** Conteúdo em base64 (sem prefixo data:). */
+  base64: string;
 }
 
 export interface ChatRequest {

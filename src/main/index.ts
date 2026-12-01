@@ -7,6 +7,7 @@ import { bus } from './core/events';
 import { openDatabase, setDb, closeDb } from './db/database';
 import { getSettings } from './services/settings';
 import { ensureBuiltinStyles } from './services/styles';
+import { addFromFile, recoverInterruptedReferences } from './services/references';
 import { recoverInterruptedJobs, setJobConcurrency, cancelAllJobs } from './core/jobs';
 import { recoverInterruptedMessages, cancelAllChats } from './services/chat';
 import { applyRetention } from './services/logs';
@@ -107,6 +108,7 @@ function bootstrap(): void {
     setJobConcurrency(s.maxConcurrentJobs);
     ensureBuiltinStyles();
     recoverInterruptedJobs();
+    recoverInterruptedReferences();
     recoverInterruptedMessages();
     applyRetention(s.logRetentionDays);
     log({
@@ -136,7 +138,7 @@ function bootstrap(): void {
   scheduleAutoBackup();
   // Gancho exclusivo dos testes E2E (diálogos nativos não são automatizáveis). Nunca ativo no app empacotado.
   if (process.env.HISTORIEI_E2E === '1' && !app.isPackaged) {
-    (globalThis as Record<string, unknown>).__historieiTest = { importFiles };
+    (globalThis as Record<string, unknown>).__historieiTest = { importFiles, addReferenceFile: addFromFile };
   }
 }
 
