@@ -17,3 +17,6 @@ Thumbs.db
 .historiei-dev/
 test-results/
 *.tsbuildinfo
+
+# Binários do FFmpeg empacotados (não versionar)
+resources/ffmpeg/*.exe

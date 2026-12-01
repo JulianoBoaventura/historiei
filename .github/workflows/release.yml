@@ -1,0 +1,44 @@
+name: Release
+
+# Publica o instalador no GitHub Releases quando uma tag vX.Y.Z é enviada.
+#   v1.2.3            -> canal Stable (release normal)
+#   v1.2.3-beta.1     -> canal Beta (pré-release)
+#   v1.2.3-alpha.1    -> canal Development (pré-release)
+# O electron-updater do app lê o canal escolhido em Configurações > Atualizações.
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Conferir versão da tag
+        shell: bash
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME diferente de package.json ($V)"; exit 1; }
+      - name: Build e publicação (rascunho de release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          npm run build
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            npx electron-builder --win --publish always -c.publish.releaseType=prerelease
+          else
+            npx electron-builder --win --publish always -c.publish.releaseType=draft
+          fi

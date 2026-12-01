@@ -1,0 +1,10 @@
+# Problemas conhecidos e limitações
+
+1. **Integrações nunca testadas contra os serviços reais.** Chat, assistente, imagens, voz, transcrição e Zernio usam os SDKs/endpoints oficiais, mas neste ambiente não havia chaves. O primeiro uso real pode revelar ajustes (nomes de modelo, limites, formatos). Os testes automáticos usam provedores falsos registrados só em teste.
+2. **Instalador sem assinatura de código.** O SmartScreen avisa "editor desconhecido". Resolver exige um certificado (custo) — decisão do usuário.
+3. **Instalador da versão 0.1.0 gerado no Linux.** O electron-builder precisa do Wine para gerar o desinstalador, e o Wine falha neste ambiente (`free(): invalid pointer`). O `HISTORIEI-Setup.exe` desta entrega foi compilado com o makensis nativo (`scripts/build-installer-linux.sh`): instala por usuário em `%LOCALAPPDATA%\Programs\HISTORIEI`, cria atalhos e desinstalador, e preserva os dados. As próximas versões saem do GitHub Actions (Windows) com o instalador padrão do electron-builder, que é o que a atualização automática usa. Antes de instalar a primeira versão oficial, desinstale esta (os dados em `%APPDATA%\HISTORIEI` continuam).
+4. **FFmpeg não vem embutido.** Para incluir, coloque `ffmpeg.exe` e `ffprobe.exe` em `resources/ffmpeg` antes do build (ver `resources/ffmpeg/README.md` e a licença do FFmpeg). Sem isso o app usa o FFmpeg do PATH ou o caminho configurado.
+5. **Prévia do editor é aproximada.** A prévia usa CSS para efeitos de câmera e legendas; o resultado final é o render do FFmpeg.
+6. **Atualização automática com repositório privado.** O electron-updater só lê releases de repositório privado com token. Para atualizar usuários finais, use um repositório público só de releases ou outro provedor (ver docs/BUILD_E_RELEASE.md).
+7. **Idiomas.** Só pt-BR traduzido.
+8. **Preços de API.** A tabela de custos vem vazia de propósito: os valores mudam e dependem do plano; informe-os em Configurações → Custos para que as estimativas apareçam.

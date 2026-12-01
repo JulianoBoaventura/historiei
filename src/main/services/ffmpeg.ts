@@ -32,7 +32,7 @@ export function ffmpegVersion(name: 'ffmpeg' | 'ffprobe' = 'ffmpeg'): Promise<st
 }
 
 export function ffmpegHint(): string {
-  return 'Instale o FFmpeg (https://ffmpeg.org/download.html) ou informe o caminho do ffmpeg.exe/ffprobe.exe em Configurações → Mídia. O instalador oficial do HISTORIEI já inclui o FFmpeg.';
+  return 'Instale o FFmpeg (https://ffmpeg.org/download.html) ou informe o caminho do ffmpeg.exe/ffprobe.exe em Configurações → Mídia. Se o FFmpeg for incluído no build, ele fica na pasta ffmpeg da instalação e é encontrado automaticamente.';
 }
 
 export interface ProbeResult {

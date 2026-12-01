@@ -1,0 +1,47 @@
+# Empacotamento do HISTORIEI (Windows: instalador NSIS "HISTORIEI-Setup.exe").
+appId: com.historiei.app
+productName: HISTORIEI
+copyright: Copyright © 2026 Juliano Boaventura
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - resources/icon.png
+  - package.json
+  - '!**/*.map'
+extraResources:
+  # FFmpeg opcional: coloque ffmpeg.exe e ffprobe.exe em resources/ffmpeg antes do build
+  # para incluí-los no instalador (ver docs/BUILD_E_RELEASE.md). Sem eles, o app usa o FFmpeg do PATH.
+  - from: resources/ffmpeg
+    to: ffmpeg
+    filter: ['*.exe', 'LICENSE*', 'README*']
+asar: true
+compression: normal
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  # Sem certificado de assinatura de código por enquanto (ver docs/KNOWN_ISSUES.md).
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: HISTORIEI
+  uninstallDisplayName: HISTORIEI
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  # Os dados do usuário (%APPDATA%\HISTORIEI) NUNCA são apagados na desinstalação.
+  deleteAppDataOnUninstall: false
+  artifactName: HISTORIEI-Setup.${ext}
+publish:
+  provider: github
+  owner: JulianoBoaventura
+  repo: historiei
+  private: true
+  releaseType: release
+electronLanguages: [pt-BR, en-US, es]

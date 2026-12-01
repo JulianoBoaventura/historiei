@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  qualidade:
+    name: Lint, tipos, testes e build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verificação de segredos
+        run: npm run audit:secrets
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Testes unitários
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Teste ponta a ponta (Electron + FFmpeg real)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg xvfb
+          xvfb-run -a node tests/e2e/run-e2e.mjs
+      - name: Capturas do E2E
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: test-results/e2e/
+          if-no-files-found: ignore
+
+  windows:
+    name: Build Windows (sem publicar)
+    runs-on: windows-latest
+    needs: qualidade
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HISTORIEI-Setup
+          path: |
+            release/HISTORIEI-Setup.exe
+            release/latest.yml
