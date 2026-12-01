@@ -23,3 +23,8 @@ Pedido do usuário: a tela de histórias ficava apertada na janela mínima, e el
 **Principais correções.** Busca normalizada no SQLite com a função `norm()` registrada no `node:sqlite`; `NumberField`/`DraftInput` para campos numéricos e de texto validado; `SideDock` para o assistente; container queries do Tailwind nos editores; seletores do Zustand com `useShallow`; guardas contra respostas atrasadas; `tx()` aceita transações aninhadas.
 
 **Verificação.** lint sem avisos, typecheck, 48 testes unitários (14 novos), E2E completo com render real do FFmpeg, layout 0 problemas e comportamento 12/12.
+
+## 01/12/2026 — motor de render
+
+Diagnóstico medido no PC de referência (ver docs/DESEMPENHO_RENDER.md). Achados: só libx264 na CPU com a GPU parada; `colorbalance` do acabamento dominava os filtros; um FFmpeg único com todas as cenas fazia a memória crescer com a duração e estourava o limite de 32.767 caracteres de linha de comando do Windows a partir de ~5 min. Correções: render em trechos paralelos, encoder por GPU com fallback, `lutyuv` para o calor. Kit de benchmark em `tests/bench` (`npm run bench:render`).
+

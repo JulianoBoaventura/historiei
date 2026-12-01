@@ -6,7 +6,7 @@ import { get, getDb, currentSchemaVersion, LATEST_SCHEMA_VERSION } from '../db/d
 import { getPaths } from '../core/paths';
 import { activeJobCount } from '../core/jobs';
 import { log } from '../core/logger';
-import { ffmpegVersion, ffmpegHint } from './ffmpeg';
+import { detectHwEncoders, ffmpegVersion, ffmpegHint, HW_ENCODERS } from './ffmpeg';
 import { ytDlpHint, ytDlpVersion } from './ytdlp';
 import { hasCredential } from './credentials';
 import { listBackups } from './backup';
@@ -48,6 +48,24 @@ export async function healthReport(testConnections: boolean): Promise<HealthRepo
     checks.push({ id: 'ytdlp', label: 'yt-dlp (vídeos de referência)', state: 'ok', detail: await ytDlpVersion() });
   } catch {
     checks.push({ id: 'ytdlp', label: 'yt-dlp (vídeos de referência)', state: 'warn', detail: 'Não encontrado (opcional).', recommendation: ytDlpHint() });
+  }
+
+  // Aceleração de vídeo (GPU)
+  try {
+    const hw = await detectHwEncoders(true);
+    checks.push(
+      hw.length
+        ? { id: 'gpu', label: 'Aceleração de vídeo', state: 'ok', detail: `Encoder por GPU disponível: ${hw.map((h) => HW_ENCODERS.find((e) => e.id === h)?.label ?? h).join(', ')}.` }
+        : {
+            id: 'gpu',
+            label: 'Aceleração de vídeo',
+            state: 'warn',
+            detail: 'Nenhum encoder por GPU funcionou; o render usa só a CPU.',
+            recommendation: 'Atualize o driver da placa de vídeo (NVIDIA, Intel ou AMD) e use um FFmpeg completo (ex.: build "full" do gyan.dev). Em Configurações → Mídia dá para acelerar a CPU com a velocidade "rápida".',
+          },
+    );
+  } catch {
+    /* sem FFmpeg: já reportado acima */
   }
 
   // Armazenamento

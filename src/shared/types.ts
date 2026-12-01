@@ -415,6 +415,10 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 export type Locale = 'pt-BR' | 'en' | 'es';
 export type UpdateChannel = 'stable' | 'beta' | 'development';
 
+export type HwVideoEncoder = 'nvenc' | 'qsv' | 'amf';
+export type VideoEncoderChoice = 'auto' | 'cpu' | HwVideoEncoder;
+export type CpuEncoderPreset = 'medium' | 'fast' | 'veryfast';
+
 export interface AppSettings {
   onboardingCompleted: boolean;
   theme: ThemeMode;
@@ -436,6 +440,11 @@ export interface AppSettings {
   /** Navegador de onde o yt-dlp lê os cookies (Instagram/TikTok costumam exigir login). Vazio = não usar. */
   ytDlpCookiesBrowser: '' | 'firefox' | 'edge' | 'chrome' | 'brave' | 'opera';
   maxConcurrentJobs: number;
+  /** Codificação de vídeo no render: 'auto' usa a GPU (NVENC/QSV/AMF) quando disponível. */
+  render: {
+    encoder: VideoEncoderChoice;
+    cpuPreset: CpuEncoderPreset;
+  };
   backup: {
     autoEnabled: boolean;
     intervalHours: number;

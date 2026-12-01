@@ -1,5 +1,11 @@
 # Changelog
 
+## [Não lançado] — motor de render
+### Melhorado
+- Render até 3× mais rápido na CPU e ~5× com placa de vídeo (NVENC, Quick Sync ou AMF, escolha automática com volta para a CPU).
+- Vídeos longos: a timeline é renderizada em trechos de ~30 s. Vídeos de 5 min ou mais, que falhavam no Windows, agora funcionam, e a memória não cresce com a duração.
+- Configurações → Mídia ganhou "Velocidade do render"; Saúde do sistema mostra a GPU detectada.
+
 ## [Não lançado] — vídeos de referência e skills
 ### Adicionado
 - **Vídeos de referência** (tela própria, opcional): cole o link de um vídeo (Instagram, TikTok, YouTube, Kwai, Vimeo — via yt-dlp — ou link direto .mp4) ou importe um arquivo. O HISTORIEI mede localmente com FFmpeg os cortes, a duração dos planos, o ritmo, o gancho, a cor, o som e a fala, e extrai quadros-chave. Sob confirmação de custo, a IA (modelo com visão) descreve a fórmula: estética, estrutura, gancho, ritmo, narração e o que não copiar. Da fórmula saem um estilo visual e uma história nova e original com as mesmas durações de cena.

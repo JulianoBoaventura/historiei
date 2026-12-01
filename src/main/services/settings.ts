@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ytDlpPath: '',
   ytDlpCookiesBrowser: '',
   maxConcurrentJobs: 2,
+  render: { encoder: 'auto', cpuPreset: 'medium' },
   backup: { autoEnabled: true, intervalHours: 24, retention: 10, directory: '', includeMedia: false },
   updates: { channel: 'stable', autoCheck: true, autoDownload: false },
   pricing: {},
