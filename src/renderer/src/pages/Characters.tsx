@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Users, Plus, Trash2, Globe2, History, ImagePlus, X, BookMarked } from 'lucide-react';
-import type { Asset, Character, WorldEntry, WorldEntryKind } from '@shared/types';
+import type { Character, WorldEntry, WorldEntryKind } from '@shared/types';
 import { WORLD_ENTRY_KINDS } from '@shared/types';
 import { api } from '../lib/api';
 import { useAutosave, useLoad, saveStateLabel } from '../lib/hooks';
 import { reportError } from '../store/app';
-import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea, Toggle, cx } from '../components/ui';
+import { Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea, Toggle, cx } from '../components/ui';
 import { MediaThumb, ProjectGate, useAssets } from '../components/common';
 import { AssetPicker } from '../components/AssetPicker';
 import { AssistPanel } from '../components/AssistPanel';

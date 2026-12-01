@@ -1,4 +1,5 @@
-import { app, dialog, shell, BrowserWindow } from 'electron';
+import type { BrowserWindow } from 'electron';
+import { app, dialog, shell } from 'electron';
 import { writeFileSync } from 'node:fs';
 import type { IpcChannel, IpcParsed } from '@shared/ipc';
 import { AppError } from '../core/errors';

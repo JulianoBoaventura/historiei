@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Captions, Plus, Save, Download, Trash2, Scissors, Merge, FileUp, Clock } from 'lucide-react';
+import { Captions, Plus, Save, Trash2, Scissors, Merge, FileUp, Clock } from 'lucide-react';
 import type { Asset } from '@shared/types';
 import { msToSrtTime, parseSrt, type Cue } from '@shared/subtitle-format';
 import { api, mediaUrl } from '../lib/api';

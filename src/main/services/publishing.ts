@@ -33,7 +33,7 @@ function zernioError(err: unknown): AppError {
   const e = err as { statusCode?: number; status?: number; message?: string; code?: string; type?: string };
   const status = e.statusCode ?? e.status;
   const base = toAppError({ ...e, status, message: e.message });
-  if (e.code) base.details && Object.assign(base.details, { zernioCode: e.code });
+  if (e.code && base.details) Object.assign(base.details, { zernioCode: e.code });
   return base;
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
-  BookOpen, Plus, Trash2, Download, Save, ArrowUp, ArrowDown, Image as ImageIcon, AudioLines, Film, ListOrdered, FileText, History, LayoutList, Clock,
+  BookOpen, Plus, Trash2, Save, ArrowUp, ArrowDown, Image as ImageIcon, AudioLines, Film, ListOrdered, FileText, History, LayoutList, Clock,
 } from 'lucide-react';
 import type { Character, Scene, Story, StylePreset } from '@shared/types';
 import { CAMERA_FX } from '@shared/types';
@@ -192,7 +192,7 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
   };
 
   const fieldForTask = (t: AssistTask): keyof Story | null =>
-    ({ logline: 'logline', synopsis: 'synopsis', structure: 'structure', script: 'script', shorten: 'script', narration: 'script', rewrite: 'script', hook_loop: 'structure' }) as Partial<Record<AssistTask, keyof Story>>)[t] ?? null;
+    (({ logline: 'logline', synopsis: 'synopsis', structure: 'structure', script: 'script', shorten: 'script', narration: 'script', rewrite: 'script', hook_loop: 'structure' }) as Partial<Record<AssistTask, keyof Story>>)[t] ?? null;
 
   const assistInput = (t: AssistTask) => {
     const base = [`Título: ${story.title}`, story.logline && `Logline: ${story.logline}`, story.genre && `Gênero: ${story.genre}`, story.tone && `Tom: ${story.tone}`, story.audience && `Público: ${story.audience}`, story.themes && `Temas: ${story.themes}`].filter(Boolean).join('\n');

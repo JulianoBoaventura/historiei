@@ -16,3 +16,4 @@ Thumbs.db
 # Dados locais de teste
 .historiei-dev/
 test-results/
+*.tsbuildinfo

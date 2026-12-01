@@ -237,7 +237,7 @@ function SttTab({ projectId }: { projectId: string }) {
   const providers = useMemo(() => allProviders.filter((p) => p.kind.includes('stt')), [allProviders]);
   const { assets: audios } = useAssets(projectId, 'audio');
   const { assets: videos } = useAssets(projectId, 'video');
-  const media = [...audios, ...videos];
+  const media = useMemo(() => [...audios, ...videos], [audios, videos]);
   const [assetId, setAssetId] = useState('');
   const [providerId, setProviderId] = useState(() => providers.find((p) => p.configured)?.id ?? providers[0]?.id ?? 'openai');
   const [models, setModels] = useState<ModelInfo[]>([]);
