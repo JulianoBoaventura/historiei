@@ -20,6 +20,10 @@ Coloque `ffmpeg.exe` e `ffprobe.exe` (build GPL ou LGPL, com a licença) em `res
 
 ## Releases e canais
 
+**Jeito mais simples (automático):** suba a `version` do `package.json` num PR e mescle no `main`. O workflow `release.yml` percebe que a tag `vX.Y.Z` ainda não existe, gera o instalador no Windows e **publica** a release (canal Stable). Quem tem o app instalado recebe o aviso de atualização. Versões com `-beta`/`-alpha` só saem por tag.
+
+**Por tag (manual):**
+
 1. Atualize `version` no `package.json` e registre em `docs/RELEASE_HISTORY.md` e `CHANGELOG.md`.
 2. Crie a tag e envie: `git tag v0.2.0 && git push origin v0.2.0`.
 3. `.github/workflows/release.yml` (Windows) valida, gera o instalador e publica:

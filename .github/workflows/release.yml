@@ -1,20 +1,57 @@
 name: Release
 
-# Publica o instalador no GitHub Releases quando uma tag vX.Y.Z é enviada.
-#   v1.2.3            -> canal Stable (release normal)
-#   v1.2.3-beta.1     -> canal Beta (pré-release)
-#   v1.2.3-alpha.1    -> canal Development (pré-release)
+# Publica o instalador no GitHub Releases. Duas formas:
+#
+# 1) Automática pelo main: quando a versão do package.json chega ao main e ainda não
+#    existe a tag vX.Y.Z, o instalador é gerado e a release é PUBLICADA (canal Stable).
+#    Mesclar no main é o passo de aprovação; nada sai sem uma versão nova no package.json.
+#
+# 2) Por tag (manual):
+#    v1.2.3            -> rascunho de release (canal Stable; publique no GitHub)
+#    v1.2.3-beta.1     -> canal Beta (pré-release)
+#    v1.2.3-alpha.1    -> canal Development (pré-release)
+#
 # O electron-updater do app lê o canal escolhido em Configurações > Atualizações.
 
 on:
   push:
+    branches: [main]
     tags: ['v*.*.*']
 
 permissions:
   contents: write
 
 jobs:
+  verificar:
+    name: Versão nova?
+    runs-on: ubuntu-latest
+    outputs:
+      publicar: ${{ steps.v.outputs.publicar }}
+      versao: ${{ steps.v.outputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          echo "versao=$V" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME diferente de package.json ($V)"; exit 1; }
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then
+            echo "A versão $V já foi lançada (tag v$V existe). Nada a publicar."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$V" == *-* ]]; then
+            echo "Versão de pré-lançamento ($V) só sai por tag. Nada a publicar."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Versão nova $V no main: será publicada."
+            echo "publicar=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: verificar
+    if: needs.verificar.outputs.publicar == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,19 +63,25 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - name: Conferir versão da tag
-        shell: bash
-        run: |
-          V="$(node -p "require('./package.json').version")"
-          test "v$V" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME diferente de package.json ($V)"; exit 1; }
-      - name: Build e publicação (rascunho de release)
+      - name: Build e publicação
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           npm run build
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+          if [[ "$GITHUB_REF_TYPE" == "branch" ]]; then
+            # Pelo main: publica direto. O electron-builder cria a tag vX.Y.Z neste commit.
+            npx electron-builder --win --publish always -c.publish.releaseType=release
+          elif [[ "$GITHUB_REF_NAME" == *-* ]]; then
             npx electron-builder --win --publish always -c.publish.releaseType=prerelease
           else
             npx electron-builder --win --publish always -c.publish.releaseType=draft
           fi
+      - name: Instalador como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: HISTORIEI-Setup-${{ needs.verificar.outputs.versao }}
+          path: |
+            release/HISTORIEI-Setup.exe
+            release/HISTORIEI-Setup.exe.blockmap
+            release/latest.yml
