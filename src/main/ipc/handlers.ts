@@ -29,6 +29,8 @@ import * as backup from '../services/backup';
 import * as updater from '../services/updater';
 import { globalSearch } from '../services/search';
 import { dashboardSummary } from '../services/dashboard';
+import * as references from '../services/references';
+import { ytDlpVersion } from '../services/ytdlp';
 import { getImageProvider } from '../providers/image';
 import { getSttProvider, getTtsProvider } from '../providers/audio';
 import { PROVIDERS } from '@shared/providers';
@@ -182,6 +184,29 @@ export const handlers: Handlers = {
     return true;
   },
 
+  'references.list': ({ projectId }) => references.listReferences(projectId),
+  'references.get': ({ id }) => ({ reference: references.getReference(id), frames: references.referenceFrames(id) }),
+  'references.addUrl': ({ projectId, url }) => references.addFromUrl(projectId, url),
+  'references.addFile': async ({ projectId }, win) => {
+    const [file] = await pickFiles(win, 'video', false, 'Escolha o vídeo de referência');
+    return file ? references.addFromFile(projectId, file) : null;
+  },
+  'references.update': ({ id, patch }) => references.updateReference(id, patch),
+  'references.delete': ({ id, deleteVideo }) => {
+    references.deleteReference(id, deleteVideo);
+    return true;
+  },
+  'references.remeasure': ({ id }) => references.remeasure(id),
+  'references.analyze': (input) => references.startAnalysis(input),
+  'references.createStyle': ({ id, applyToProject }) => references.createStyleFromReference(id, applyToProject),
+  'references.createStory': (input) => references.startStoryFromReference(input),
+  'references.tools': async () => {
+    try {
+      return { ytDlp: { ok: true, detail: await ytDlpVersion() } };
+    } catch (err) {
+      return { ytDlp: { ok: false, detail: (err as AppError).hint ?? (err as Error).message } };
+    }
+  },
   'styles.list': () => styles.listStyles(),
   'styles.save': (input) => styles.saveStyle(input),
   'styles.duplicate': ({ id }) => styles.duplicateStyle(id),

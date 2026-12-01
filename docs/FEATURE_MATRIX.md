@@ -18,6 +18,8 @@ Atualizada em 01/12/2026 (versão 0.1.0). Estados: Planejada, Em desenvolvimento
 | Histórias | Exportar (Markdown, TXT, Fountain, JSON) | Implementada | |
 | Cenas | Criar, editar, reordenar, criar em lote a partir da IA | Em testes | E2E passo 5 |
 | Personagens / Universo | Fichas de personagem e elementos de mundo | Implementada | Tela verificada no E2E |
+| Referências | Colar link / importar vídeo de referência e medir cortes, ritmo, gancho, cor, som e quadros-chave (FFmpeg, sem custo) | Em testes | `references.test.ts` (vídeo real) e E2E (link direto servido localmente). Download por yt-dlp (Instagram/TikTok/YouTube) ainda não testado no Windows |
+| Referências | Análise da fórmula com IA (visão) e criação de estilo + história original com as mesmas durações | Pendente de credenciais | Fluxo coberto em `references.test.ts` com provedor de teste; falta rodar com chave real |
 | Estilos | 12 estilos prontos (desenho animado, anime, 3D, stop-motion, aquarela, óleo, pixel art, noir, quadrinhos, livro infantil, cyberpunk, documentário) + estilos próprios, duplicar, importar/exportar, aplicar ao projeto | Em testes | E2E passo 6 |
 | IA — texto | Chat com streaming, regenerar, editar e reenviar, cancelar, exportar, salvar na história | Pendente de credenciais | Anthropic, OpenAI, Gemini, OpenRouter |
 | IA — texto | Assistente de escrita (16 tarefas: logline, sinopse, roteiro, cenas, ganchos, legenda…) | Pendente de credenciais | |

@@ -275,6 +275,32 @@ export const ipcContract = {
   'styles.export': z.object({ ids: z.array(id).min(1).max(200) }),
   'styles.import': empty,
 
+  /* Vídeos de referência (opcional: base técnica para uma história nova) */
+  'references.list': z.object({ projectId: id }),
+  'references.get': z.object({ id }),
+  'references.addUrl': z.object({ projectId: id, url: z.string().trim().min(8, 'Cole o link do vídeo').max(2000) }),
+  'references.addFile': z.object({ projectId: id }),
+  'references.update': z.object({ id, patch: z.object({ title: z.string().trim().min(1).max(300), transcript: z.string().max(200_000) }).partial() }),
+  'references.delete': z.object({ id, deleteVideo: z.boolean().default(false) }),
+  'references.remeasure': z.object({ id }),
+  'references.analyze': z.object({
+    id,
+    providerId: z.string().max(40),
+    model: z.string().min(1, 'Escolha um modelo').max(200),
+    confirmCost: z.boolean().default(false),
+    transcribe: z.object({ providerId: z.string().max(40), model: z.string().min(1).max(200), language: z.string().max(10).optional() }).nullable().default(null),
+  }),
+  'references.createStyle': z.object({ id, applyToProject: z.boolean().default(false) }),
+  'references.createStory': z.object({
+    id,
+    providerId: z.string().max(40),
+    model: z.string().min(1, 'Escolha um modelo').max(200),
+    premise: z.string().max(20_000).default(''),
+    title: z.string().max(300).optional(),
+    confirmCost: z.boolean().default(false),
+  }),
+  'references.tools': empty,
+
   /* Versionamento */
   'versions.list': z.object({ entityType: z.enum(VERSIONED_ENTITIES), entityId: id }),
   'versions.restore': z.object({ id, confirm: z.literal(true) }),

@@ -31,7 +31,10 @@ export function createGeminiProvider(apiKey: string): ChatProvider {
     async chat(req: ChatRequest): Promise<ChatResult> {
       const stream = await ai.models.generateContentStream({
         model: req.model,
-        contents: req.messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        contents: req.messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [
+          ...(m.images ?? []).map((img) => ({ inlineData: { mimeType: img.mime, data: img.base64 } })),
+          { text: m.content },
+        ] })),
         config: {
           ...(req.system ? { systemInstruction: req.system } : {}),
           ...(req.maxTokens ? { maxOutputTokens: req.maxTokens } : {}),

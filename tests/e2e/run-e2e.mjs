@@ -9,7 +9,8 @@
  * Uso: npm run test:e2e   (requer `npm run build` antes; em Linux sem tela use xvfb-run)
  */
 import { _electron as electron } from 'playwright';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,6 +186,44 @@ await step('backup cria e verifica', async () => {
   assert(v.ok && v.compatible, `backup inválido: ${v.problems}`);
 });
 
+await step(hasFfmpeg ? 'vídeo de referência por link: baixa, mede e abre a tela' : 'vídeo de referência (pulado: FFmpeg ausente)', async () => {
+  if (!hasFfmpeg) return;
+  const media = join(dataDir, 'fixtures');
+  mkdirSync(media, { recursive: true });
+  const ref = join(media, 'ref.mp4');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=white:s=360x640:d=2:r=25', '-f', 'lavfi', '-i', 'smptebars=s=360x640:d=2:r=25', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=4', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-map', '2:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', ref]);
+  // servidor local: simula um link direto para .mp4 (sem internet)
+  const server = createServer((req, res) => {
+    const body = readFileSync(ref);
+    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': body.length });
+    res.end(body);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/clipe.mp4`;
+    const bad = await win.evaluate(() => window.historiei.invoke('references.addUrl', { projectId: 'x', url: 'isto não é link' }));
+    assert(!bad.ok, 'link inválido aceito');
+    const { reference, job } = await invoke('references.addUrl', { projectId, url });
+    let j = job;
+    for (let i = 0; i < 120 && ['queued', 'running'].includes(j.status); i++) {
+      await win.waitForTimeout(250);
+      j = (await invoke('jobs.list', { activeOnly: false, limit: 20 })).find((x) => x.id === job.id);
+    }
+    assert(j.status === 'succeeded', `medição falhou: ${j.error}`);
+    const { reference: r, frames } = await invoke('references.get', { id: reference.id });
+    assert(r.metrics.shotCount === 2 && r.metrics.aspectRatio === '9:16', `métricas: ${JSON.stringify(r.metrics).slice(0, 300)}`);
+    assert(frames.length >= 2, 'sem quadros-chave');
+    const st = await win.evaluate((id) => window.historiei.invoke('references.createStory', { id, providerId: 'anthropic', model: 'x', premise: 'y' }), reference.id);
+    assert(!st.ok && /Analise/.test(st.error.message), 'história sem análise deveria ser recusada');
+    await win.getByRole('link', { name: /Vídeos de referência/ }).click();
+    await win.getByText('Métricas medidas (local, sem custo)').waitFor();
+    await win.getByText('Planos (cortes)').waitFor();
+    await win.screenshot({ path: join(shots, '05-referencias.png') });
+  } finally {
+    server.close();
+  }
+});
+
 await step('saúde e logs (sem segredos)', async () => {
   const h = await invoke('health.report', { testConnections: false });
   assert(h.checks.find((c) => c.id === 'db')?.state === 'ok', 'banco não está OK');
@@ -196,7 +235,7 @@ await step('saúde e logs (sem segredos)', async () => {
 });
 
 await step('todas as telas abrem sem erro', async () => {
-  const routes = ['/', '/chat', '/stories', '/characters', '/characters?tab=world', '/styles', '/images', '/audio', '/subtitles', '/editor', '/publish', '/library', '/library?tab=media', '/jobs', '/logs', '/health', '/settings?tab=providers', '/settings?tab=backup', '/help'];
+  const routes = ['/', '/chat', '/stories', '/characters', '/characters?tab=world', '/styles', '/references', '/images', '/audio', '/subtitles', '/editor', '/publish', '/library', '/library?tab=media', '/jobs', '/logs', '/health', '/settings?tab=providers', '/settings?tab=backup', '/help'];
   for (const r of routes) {
     await win.evaluate((h) => (window.location.hash = h), r);
     await win.waitForTimeout(600);

@@ -7,6 +7,7 @@ import { getPaths } from '../core/paths';
 import { activeJobCount } from '../core/jobs';
 import { log } from '../core/logger';
 import { ffmpegVersion, ffmpegHint } from './ffmpeg';
+import { ytDlpHint, ytDlpVersion } from './ytdlp';
 import { hasCredential } from './credentials';
 import { listBackups } from './backup';
 import { recentErrors } from './logs';
@@ -40,6 +41,13 @@ export async function healthReport(testConnections: boolean): Promise<HealthRepo
     } catch {
       checks.push({ id: bin, label: bin === 'ffmpeg' ? 'FFmpeg' : 'FFprobe', state: 'error', detail: 'Não encontrado.', recommendation: ffmpegHint() });
     }
+  }
+
+  // yt-dlp (opcional: só para baixar vídeos de referência por link)
+  try {
+    checks.push({ id: 'ytdlp', label: 'yt-dlp (vídeos de referência)', state: 'ok', detail: await ytDlpVersion() });
+  } catch {
+    checks.push({ id: 'ytdlp', label: 'yt-dlp (vídeos de referência)', state: 'warn', detail: 'Não encontrado (opcional).', recommendation: ytDlpHint() });
   }
 
   // Armazenamento

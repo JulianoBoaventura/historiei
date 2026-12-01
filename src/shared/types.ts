@@ -431,6 +431,10 @@ export interface AppSettings {
   defaultChatModel: string;
   ffmpegPath: string;
   ffprobePath: string;
+  /** Caminho opcional do yt-dlp (baixar vídeos de referência por link). Vazio = embutido ou PATH. */
+  ytDlpPath: string;
+  /** Navegador de onde o yt-dlp lê os cookies (Instagram/TikTok costumam exigir login). Vazio = não usar. */
+  ytDlpCookiesBrowser: '' | 'firefox' | 'edge' | 'chrome' | 'brave' | 'opera';
   maxConcurrentJobs: number;
   backup: {
     autoEnabled: boolean;
@@ -479,4 +483,94 @@ export interface UpdateState {
   progress: number | null;
   message: string;
   releaseNotes: string | null;
+}
+
+/* ------------------------- Vídeos de referência ------------------------- */
+
+export type ReferenceSourceKind = 'url' | 'file';
+export type ReferenceStatus = 'importing' | 'ready' | 'analyzing' | 'analyzed' | 'failed';
+
+/** Métricas medidas localmente com FFmpeg (sem IA, sem custo). */
+export interface ReferenceMetrics {
+  durationMs: number;
+  width: number | null;
+  height: number | null;
+  aspectRatio: string;
+  hasAudio: boolean;
+  shots: Array<{ startMs: number; endMs: number }>;
+  shotCount: number;
+  avgShotMs: number;
+  medianShotMs: number;
+  minShotMs: number;
+  maxShotMs: number;
+  cutsPerMinute: number;
+  /** Cortes nos primeiros 3 segundos (intensidade do gancho visual). */
+  hookCuts: number;
+  firstCutMs: number | null;
+  /** Cortes por décimo do vídeo (curva de ritmo, 10 valores). */
+  pacingCurve: number[];
+  /** Fração do áudio com som (fala/música) — 1 = som contínuo. */
+  soundRatio: number | null;
+  color: {
+    palette: string[];
+    brightness: number;
+    saturation: number;
+    contrast: number;
+    warmth: number;
+    /** Queda de brilho do centro para as bordas (0 = nenhuma). */
+    vignette: number;
+  } | null;
+  /** Instantes (ms) dos quadros-chave extraídos. */
+  keyframeTimesMs: number[];
+  speech: { words: number; wordsPerMinute: number; hookText: string } | null;
+}
+
+/** Perfil criativo produzido pela IA a partir dos quadros, métricas e transcrição. */
+export interface ReferenceProfile {
+  summary: string;
+  format: { genre: string; tone: string; audience: string; narrativeMode: string; language: string };
+  visual: {
+    medium: string;
+    description: string;
+    promptSuffix: string;
+    negativePrompt: string;
+    palette: string;
+    lighting: string;
+    camera: string;
+    composition: string;
+    onScreenText: string;
+    captionStyle: 'word_by_word' | 'sentence' | 'none';
+    cameraFx: string;
+  };
+  structure: {
+    hook: { description: string; technique: string; durationSec: number };
+    beats: Array<{ name: string; startSec: number; endSec: number; purpose: string }>;
+    ending: { description: string; loopsToStart: boolean };
+  };
+  pacing: string;
+  audio: { voice: string; music: string; sfx: string };
+  retentionTechniques: string[];
+  /** Elementos próprios do vídeo original que NÃO devem ser copiados. */
+  doNotCopy: string[];
+}
+
+export interface ReferenceVideo {
+  id: ID;
+  projectId: ID;
+  title: string;
+  sourceKind: ReferenceSourceKind;
+  sourceUrl: string;
+  assetId: ID | null;
+  status: ReferenceStatus;
+  meta: { platform?: string; uploader?: string; description?: string; originalTitle?: string } | null;
+  metrics: ReferenceMetrics | null;
+  transcript: string;
+  transcriptSource: string;
+  profile: ReferenceProfile | null;
+  profileModel: string;
+  storyIds: ID[];
+  styleId: ID | null;
+  error: string | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
 }
