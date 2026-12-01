@@ -75,11 +75,14 @@ export function ChatModelPicker({
   model,
   onChange,
   compact,
+  stacked,
 }: {
   providerId: string;
   model: string;
   onChange: (providerId: string, model: string) => void;
   compact?: boolean;
+  /** Empilha os seletores ocupando toda a largura (painéis laterais estreitos). */
+  stacked?: boolean;
 }) {
   const allProviders = useApp((s) => s.providers);
   const providers = useMemo(() => allProviders.filter((p) => p.kind.includes('chat')), [allProviders]);
@@ -107,8 +110,8 @@ export function ChatModelPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providerId, configured]);
   return (
-    <div className={cx('flex items-center gap-2', compact ? '' : 'flex-wrap')}>
-      <Select aria-label="Provedor" value={providerId} onChange={(e) => onChange(e.target.value, '')} className="w-44">
+    <div className={cx('flex items-center gap-2', stacked ? 'flex-wrap' : compact ? '' : 'flex-wrap')}>
+      <Select aria-label="Provedor" value={providerId} onChange={(e) => onChange(e.target.value, '')} className={stacked ? 'min-w-0 flex-1 basis-full' : 'w-44'}>
         {providers.map((p) => (
           <option key={p.id} value={p.id}>
             {p.label}
@@ -116,7 +119,7 @@ export function ChatModelPicker({
           </option>
         ))}
       </Select>
-      <Select aria-label="Modelo" value={model} onChange={(e) => onChange(providerId, e.target.value)} className="w-64" disabled={!configured || loading}>
+      <Select aria-label="Modelo" value={model} onChange={(e) => onChange(providerId, e.target.value)} className={stacked ? 'min-w-0 flex-1' : 'w-64'} disabled={!configured || loading}>
         {!models.length && <option value="">{configured ? (loading ? 'Carregando modelos…' : 'Nenhum modelo') : 'Configure a chave'}</option>}
         {model && !models.some((m) => m.id === model) && <option value={model}>{model}</option>}
         {models.map((m) => (

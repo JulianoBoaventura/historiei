@@ -78,7 +78,7 @@ export function AssistPanel({
   return (
     <div className="space-y-3">
       <ChatModelPicker
-        compact={compact}
+        stacked={compact}
         providerId={providerId}
         model={model}
         onChange={(p, m) => {

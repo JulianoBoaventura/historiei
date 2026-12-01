@@ -11,6 +11,7 @@ import { recoverInterruptedJobs, setJobConcurrency, cancelAllJobs } from './core
 import { recoverInterruptedMessages, cancelAllChats } from './services/chat';
 import { applyRetention } from './services/logs';
 import { registerIpc } from './ipc/router';
+import { importFiles } from './services/assets';
 import { isAllowedExternal } from './ipc/handlers';
 import { registerMediaProtocol, registerMediaSchemePrivileges } from './media-protocol';
 import { initUpdater } from './services/updater';
@@ -133,6 +134,10 @@ function bootstrap(): void {
   createWindow();
   initUpdater();
   scheduleAutoBackup();
+  // Gancho exclusivo dos testes E2E (diálogos nativos não são automatizáveis). Nunca ativo no app empacotado.
+  if (process.env.HISTORIEI_E2E === '1' && !app.isPackaged) {
+    (globalThis as Record<string, unknown>).__historieiTest = { importFiles };
+  }
 }
 
 app.on('second-instance', () => {

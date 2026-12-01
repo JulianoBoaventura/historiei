@@ -237,7 +237,9 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
     <div className="flex min-h-0 min-w-0 flex-1 gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Título" value={story.title} onChange={(e) => set('title', e.target.value)} className="h-10 max-w-md flex-1 text-base font-semibold" />
+          <div className="min-w-48 max-w-md flex-1">
+            <Input aria-label="Título" value={story.title} onChange={(e) => set('title', e.target.value)} className="h-10 text-base font-semibold" />
+          </div>
           <Select aria-label="Status" value={story.status} onChange={(e) => set('status', e.target.value as Story['status'])} className="w-32">
             {Object.entries(STATUS_LABEL).map(([k, v]) => (
               <option key={k} value={k}>

@@ -14,7 +14,7 @@ import { useCurrentProject } from '../store/app';
 
 interface SubtitleDoc {
   cues: Cue[];
-  words: Array<{ word: string; start: number; end: number }>;
+  words: Array<{ text: string; start: number; end: number }>;
   language: string | null;
   source: string;
 }

@@ -48,20 +48,25 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
+/** Remove `w-full` quando o chamador define uma largura própria (evita conflito de utilitários). */
+function field(base: string, className?: string): string {
+  return cx(className && /(^|\s)w-/.test(className) ? base.replace('w-full ', '') : base, className);
+}
+
 const inputCls =
   'w-full rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-fg placeholder:text-faint outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/25 disabled:opacity-60';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} className={cx(inputCls, 'h-9 py-0', className)} {...rest} />;
+  return <input ref={ref} className={field(inputCls, cx('h-9 py-0', className))} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
-  return <textarea ref={ref} className={cx(inputCls, 'min-h-20 resize-y leading-relaxed', className)} {...rest} />;
+  return <textarea ref={ref} className={field(inputCls, cx('min-h-20 resize-y leading-relaxed', className))} {...rest} />;
 });
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={cx(inputCls, 'h-9 py-0 pr-8', className)} {...rest}>
+    <select className={field(inputCls, cx('h-9 py-0 pr-8', className))} {...rest}>
       {children}
     </select>
   );
@@ -179,7 +184,7 @@ export function Modal({ open, onClose, title, children, footer, width = 'max-w-l
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string; icon?: ReactNode }> }) {
   return (
-    <div role="tablist" className="flex gap-1 rounded-lg bg-panel-2 p-1">
+    <div role="tablist" className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-panel-2 p-1">
       {items.map((it) => (
         <button
           key={it.id}
@@ -187,7 +192,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           type="button"
           aria-selected={value === it.id}
           onClick={() => onChange(it.id)}
-          className={cx('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors', value === it.id ? 'bg-elev text-fg shadow-sm' : 'text-muted hover:text-fg')}
+          className={cx('flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors', value === it.id ? 'bg-elev text-fg shadow-sm' : 'text-muted hover:text-fg')}
         >
           {it.icon}
           {it.label}

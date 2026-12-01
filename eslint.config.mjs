@@ -17,8 +17,19 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'scripts/**/*.mjs', 'tests/**/*.{ts,mjs}', '*.config.{ts,mjs}'],
+    files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'scripts/**/*.mjs', 'tests/**/*.{ts,mjs}', '*.config.{ts,mts,mjs}'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Scripts de teste E2E e utilitários de linha de comando: imprimem no console e
+    // executam trechos dentro da página (window/document).
+    files: ['tests/e2e/**/*.mjs', 'scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { 'no-console': 'off' },
+  },
+  {
+    files: ['tests/**/*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
     rules: {
@@ -27,4 +38,5 @@ export default tseslint.config(
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
+  { files: ['tests/e2e/**/*.mjs', 'scripts/**/*.mjs'], rules: { 'no-console': 'off' } },
 );
