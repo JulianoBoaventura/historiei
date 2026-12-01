@@ -8,9 +8,10 @@ import type { ProviderDefinition } from '@shared/providers';
 import { api, formatBytes, formatDate, onEvent } from '../lib/api';
 import { useLoad } from '../lib/hooks';
 import { useApp, reportError } from '../store/app';
-import { Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Toggle, cx } from '../components/ui';
+import { Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Toggle, cx, NumberField, DraftInput, parseNumberBr } from '../components/ui';
 import { TextStyleEditor, CaptionPreview } from '../components/TextStyleEditor';
 import { confirmDialog } from '../components/dialogs';
+import { useShallow } from 'zustand/react/shallow';
 
 type Tab = 'appearance' | 'providers' | 'costs' | 'privacy' | 'media' | 'backup' | 'updates' | 'about';
 const TABS: Array<{ id: Tab; label: string; icon: typeof Palette }> = [
@@ -33,7 +34,7 @@ export function SettingsPage() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader icon={<SettingsIcon className="h-5 w-5" />} title="Configurações" />
       <div className="flex min-h-0 flex-1 gap-5">
-        <nav className="w-60 shrink-0 space-y-0.5">
+        <nav className="w-48 shrink-0 space-y-0.5 xl:w-60">
           {TABS.map((t) => (
             <button key={t.id} type="button" onClick={() => setParams({ tab: t.id })} className={cx('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm', tab === t.id ? 'bg-elev text-fg' : 'text-muted hover:bg-panel-2 hover:text-fg')}>
               <t.icon className="h-4 w-4" />
@@ -83,7 +84,7 @@ function Appearance({ s }: { s: AppSettings }) {
         <Field label="Cor de destaque">
           <div className="flex gap-2">
             <input type="color" aria-label="Cor de destaque" value={s.accentColor} onChange={(e) => update({ accentColor: e.target.value })} className="h-9 w-12 rounded border border-line bg-transparent" />
-            <Input value={s.accentColor} onChange={(e) => /^#[0-9a-f]{6}$/i.test(e.target.value) && update({ accentColor: e.target.value })} className="font-mono" />
+            <DraftInput aria-label="Cor de destaque (hexadecimal)" value={s.accentColor} maxLength={7} validate={(v) => (/^#[0-9a-f]{6}$/i.test(v.trim()) ? null : 'Use o formato #RRGGBB, por exemplo #8B5CF6.')} onCommit={(v) => update({ accentColor: v.trim() })} className="font-mono" />
           </div>
         </Field>
         <Field label="Fonte da interface">
@@ -107,7 +108,7 @@ function Appearance({ s }: { s: AppSettings }) {
 }
 
 function Providers() {
-  const { providers, refreshProviders, appInfo, toast } = useApp();
+  const { providers, refreshProviders, appInfo, toast } = useApp(useShallow((s) => ({ providers: s.providers, refreshProviders: s.refreshProviders, appInfo: s.appInfo, toast: s.toast })));
   const defs = appInfo?.providers ?? [];
   return (
     <div className="space-y-3">
@@ -245,10 +246,12 @@ function Costs({ s }: { s: AppSettings }) {
   const [inp, setInp] = useState('');
   const [out, setOut] = useState('');
   const entries = Object.entries(s.pricing);
+  const i = parseNumberBr(inp);
+  const o = parseNumberBr(out);
+  const keyOk = /^[a-z0-9_-]+:.+$/i.test(key.trim());
+  const priceError = !inp && !out ? null : i == null || o == null || i < 0 || o < 0 ? 'Informe números válidos, por exemplo 3 ou 15,50.' : null;
   const add = () => {
-    const i = Number(inp.replace(',', '.'));
-    const o = Number(out.replace(',', '.'));
-    if (!key.includes(':') || !Number.isFinite(i) || !Number.isFinite(o)) return;
+    if (!keyOk || i == null || o == null || i < 0 || o < 0) return;
     void update({ pricing: { ...s.pricing, [key.trim()]: { inputPerMTok: i, outputPerMTok: o } } });
     setKey('');
     setInp('');
@@ -260,9 +263,9 @@ function Costs({ s }: { s: AppSettings }) {
         <p className="mb-3 text-sm text-muted">
           O HISTORIEI não inventa preços. Cadastre o valor (US$ por 1 milhão de tokens) do painel do seu provedor para ver estimativas em Logs e no Painel. Sem preço cadastrado, o custo aparece como “não estimado”.
         </p>
-        <div className="grid grid-cols-[1fr_8rem_8rem_auto] items-end gap-2">
+        <div className="grid grid-cols-2 items-end gap-2 xl:grid-cols-[1fr_8rem_8rem_auto]">
           <Field label="provedor:modelo">
-            <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder="anthropic:claude-opus-5-5" />
+            <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder="anthropic:claude-opus-5-5" aria-invalid={!!key && !keyOk} />
           </Field>
           <Field label="Entrada (US$/MTok)">
             <Input value={inp} onChange={(e) => setInp(e.target.value)} inputMode="decimal" />
@@ -270,10 +273,11 @@ function Costs({ s }: { s: AppSettings }) {
           <Field label="Saída (US$/MTok)">
             <Input value={out} onChange={(e) => setOut(e.target.value)} inputMode="decimal" />
           </Field>
-          <Button onClick={add} disabled={!key.includes(':') || !inp || !out} icon={<Plus className="h-4 w-4" />}>
+          <Button onClick={add} disabled={!keyOk || !inp || !out || !!priceError} icon={<Plus className="h-4 w-4" />}>
             Adicionar
           </Button>
         </div>
+        {(priceError || (key && !keyOk)) && <p className="mt-2 text-xs text-err">{priceError ?? 'Use o formato provedor:modelo, por exemplo anthropic:claude-opus-5-5.'}</p>}
         {entries.length > 0 && (
           <ul className="mt-3 divide-y divide-line rounded-lg border border-line text-sm">
             {entries.map(([k, v]) => (
@@ -323,7 +327,7 @@ function Privacy({ s }: { s: AppSettings }) {
             </Select>
           </Field>
           <Field label="Manter logs por (dias)">
-            <Input type="number" min={7} max={3650} value={s.logRetentionDays} onChange={(e) => update({ logRetentionDays: Math.max(7, Number(e.target.value) || 180) })} />
+            <NumberField aria-label="Dias de retenção dos logs" min={7} max={3650} value={s.logRetentionDays} onCommit={(v) => v != null && update({ logRetentionDays: v })} />
           </Field>
         </div>
         <p className="mt-3 text-xs text-faint">Chaves, tokens e cabeçalhos de autenticação são sempre removidos dos logs, qualquer que seja esta opção.</p>
@@ -346,17 +350,40 @@ function Media({ s }: { s: AppSettings }) {
   return (
     <div className="space-y-3">
       <Card title="FFmpeg">
-        <p className="mb-3 text-sm text-muted">Usado para render, duração de mídias e capas. O instalador inclui uma cópia quando disponível; caso contrário, o app procura no PATH. Você pode apontar um executável específico.</p>
+        <p className="mb-3 text-sm text-muted">Usado para render, duração de mídias e capas. Se o FFmpeg foi incluído no instalador, ele é usado; caso contrário, o app procura no PATH do Windows. Você pode apontar um executável específico.</p>
         {(['ffmpegPath', 'ffprobePath'] as const).map((k) => (
           <Field key={k} label={k === 'ffmpegPath' ? 'Caminho do ffmpeg (opcional)' : 'Caminho do ffprobe (opcional)'} className="mb-2">
             <div className="flex gap-2">
-              <Input value={s[k]} onChange={(e) => update({ [k]: e.target.value })} placeholder="Automático" className="font-mono text-xs" />
+              <DraftInput aria-label={k === 'ffmpegPath' ? 'Caminho do ffmpeg' : 'Caminho do ffprobe'} value={s[k]} onCommit={(v) => update({ [k]: v.trim() })} placeholder="Automático" className="font-mono text-xs" />
               <Button onClick={() => pick(k)} icon={<FolderOpen className="h-4 w-4" />}>
                 Procurar
               </Button>
             </div>
           </Field>
         ))}
+      </Card>
+      <Card title="Velocidade do render">
+        <p className="mb-3 text-sm text-muted">
+          Codificar o vídeo pela placa de vídeo (GPU) libera o processador e costuma deixar o render 2 a 4 vezes mais rápido. Em “Automático”, o HISTORIEI testa a GPU e volta para a CPU se ela falhar. Veja o que foi detectado em Saúde do sistema.
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Codificador de vídeo">
+            <Select value={s.render.encoder} onChange={(e) => update({ render: { ...s.render, encoder: e.target.value as AppSettings['render']['encoder'] } })}>
+              <option value="auto">Automático (GPU quando disponível)</option>
+              <option value="nvenc">NVIDIA (NVENC)</option>
+              <option value="qsv">Intel (Quick Sync)</option>
+              <option value="amf">AMD (AMF)</option>
+              <option value="cpu">Somente CPU</option>
+            </Select>
+          </Field>
+          <Field label="Velocidade na CPU (sem GPU)">
+            <Select value={s.render.cpuPreset} onChange={(e) => update({ render: { ...s.render, cpuPreset: e.target.value as AppSettings['render']['cpuPreset'] } })}>
+              <option value="medium">Qualidade máxima (mais lento)</option>
+              <option value="fast">Equilibrado</option>
+              <option value="veryfast">Rápido (cerca de 2× mais rápido)</option>
+            </Select>
+          </Field>
+        </div>
       </Card>
       <Card title="Fila e editor">
         <div className="grid gap-3 md:grid-cols-3">
@@ -379,7 +406,7 @@ function Media({ s }: { s: AppSettings }) {
             </Select>
           </Field>
           <Field label="Salvamento automático (s)">
-            <Input type="number" min={5} max={600} value={s.editor.autosaveSeconds} onChange={(e) => update({ editor: { ...s.editor, autosaveSeconds: Math.max(5, Number(e.target.value) || 20) } })} />
+            <NumberField aria-label="Salvamento automático em segundos" min={5} max={600} value={s.editor.autosaveSeconds} onCommit={(v) => v != null && update({ editor: { ...s.editor, autosaveSeconds: v } })} />
           </Field>
         </div>
       </Card>
@@ -469,10 +496,10 @@ function Backup({ s }: { s: AppSettings }) {
           <Toggle checked={s.backup.autoEnabled} onChange={(v) => update({ backup: { ...s.backup, autoEnabled: v } })} label="Fazer backup automaticamente" />
           <div className="grid gap-3 md:grid-cols-3">
             <Field label="A cada (horas)">
-              <Input type="number" min={1} max={720} value={s.backup.intervalHours} onChange={(e) => update({ backup: { ...s.backup, intervalHours: Math.max(1, Number(e.target.value) || 24) } })} />
+              <NumberField aria-label="Intervalo do backup em horas" min={1} max={720} value={s.backup.intervalHours} onCommit={(v) => v != null && update({ backup: { ...s.backup, intervalHours: v } })} />
             </Field>
             <Field label="Manter os últimos">
-              <Input type="number" min={1} max={200} value={s.backup.retention} onChange={(e) => update({ backup: { ...s.backup, retention: Math.max(1, Number(e.target.value) || 10) } })} />
+              <NumberField aria-label="Quantidade de backups mantidos" min={1} max={200} value={s.backup.retention} onCommit={(v) => v != null && update({ backup: { ...s.backup, retention: v } })} />
             </Field>
             <div className="flex items-end pb-2">
               <Toggle checked={s.backup.includeMedia} onChange={(v) => update({ backup: { ...s.backup, includeMedia: v } })} label="Incluir mídias" />

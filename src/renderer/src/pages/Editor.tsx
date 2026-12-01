@@ -8,7 +8,7 @@ import type { Cue } from '@shared/subtitle-format';
 import { api, formatMs, mediaUrl } from '../lib/api';
 import { useAutosave, useLoad, useStyles, saveStateLabel, CAMERA_FX_LABEL } from '../lib/hooks';
 import { useApp, reportError } from '../store/app';
-import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, Toggle, cx } from '../components/ui';
+import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, Toggle, cx, NumberField } from '../components/ui';
 import { JobInline, MediaThumb, ProjectGate, useAssets } from '../components/common';
 import { TextStyleEditor } from '../components/TextStyleEditor';
 import { confirmDialog } from '../components/dialogs';
@@ -17,7 +17,7 @@ const uid = (p: string) => `${p}${crypto.randomUUID().replace(/-/g, '').slice(0,
 const duration = (tracks: Track[]) => tracks.reduce((m, t) => t.clips.reduce((mm, c) => Math.max(mm, c.start + c.duration), m), 0);
 
 export function EditorPage() {
-  return <ProjectGate>{(projectId) => <EditorWorkspace projectId={projectId} />}</ProjectGate>;
+  return <ProjectGate>{(projectId) => <EditorWorkspace key={projectId} projectId={projectId} />}</ProjectGate>;
 }
 
 function EditorWorkspace({ projectId }: { projectId: string }) {
@@ -27,12 +27,12 @@ function EditorWorkspace({ projectId }: { projectId: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [assemble, setAssemble] = useState(false);
   const [creating, setCreating] = useState(false);
-  const current = comps.find((c) => c.id === (activeId ?? comps[0]?.id)) ?? null;
+  const current = comps.find((c) => c.id === activeId) ?? comps[0] ?? null;
 
   const create = async (title: string, presetId: string) => {
     try {
       const c = await api<Composition>('compositions.create', { projectId, title, presetId });
-      setComps([c, ...comps]);
+      setComps((cs) => [c, ...cs]);
       setActiveId(c.id);
       setCreating(false);
     } catch (err) {
@@ -49,7 +49,7 @@ function EditorWorkspace({ projectId }: { projectId: string }) {
         actions={
           <>
             {comps.length > 0 && (
-              <Select aria-label="Composição" value={current?.id ?? ''} onChange={(e) => setActiveId(e.target.value)} className="w-60">
+              <Select aria-label="Composição" value={current?.id ?? ''} onChange={(e) => setActiveId(e.target.value)} className="w-48 xl:w-60">
                 {comps.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.title}
@@ -92,7 +92,7 @@ function EditorWorkspace({ projectId }: { projectId: string }) {
           defaultPreset={settings?.editor.defaultPreset ?? 'tiktok'}
           onClose={() => setAssemble(false)}
           onDone={(c) => {
-            setComps([c, ...comps]);
+            setComps((cs) => [c, ...cs]);
             setActiveId(c.id);
             setAssemble(false);
           }}
@@ -196,7 +196,7 @@ function AutoAssembleModal({ projectId, presets, defaultPreset, onClose, onDone 
         </>
       }
     >
-      <div className="grid gap-4 md:grid-cols-[1fr_18rem]">
+      <div className="grid gap-4 xl:grid-cols-[1fr_18rem]">
         <div>
           <div className="mb-2 flex items-center justify-between text-xs text-muted">
             <span>Clique nas imagens na ordem em que devem aparecer</span>
@@ -256,7 +256,7 @@ function AutoAssembleModal({ projectId, presets, defaultPreset, onClose, onDone 
           </Field>
           {!narration && (
             <Field label="Segundos por imagem">
-              <Input type="number" min={0.5} max={60} step={0.5} value={seconds} onChange={(e) => setSeconds(Number(e.target.value) || 4)} />
+              <NumberField aria-label="Segundos por imagem" decimals={1} min={0.5} max={60} value={seconds} onCommit={(v) => setSeconds(v ?? 4)} />
             </Field>
           )}
           <Field label="Trilha (volume 18%, com fade)">
@@ -342,7 +342,10 @@ function CompositionEditor({ comp, presets, onSaved, onDeleted }: { comp: Compos
     }
     api<{ cues: Cue[] }>('subtitles.get', { assetId: c.subtitleAssetId })
       .then((d) => setCues(d.cues))
-      .catch(() => setCues([]));
+      .catch((err) => {
+        setCues([]);
+        reportError(err, 'Não foi possível ler a legenda vinculada');
+      });
   }, [c.subtitleAssetId]);
 
   /* ---- edição com desfazer/refazer ---- */
@@ -484,8 +487,9 @@ function CompositionEditor({ comp, presets, onSaved, onDeleted }: { comp: Compos
   };
   const importMedia = async () => {
     try {
-      const r = await api<{ imported: Asset[] }>('assets.import', { projectId, kind: 'media' });
+      const r = await api<{ imported: Asset[]; skipped: Array<{ file: string; reason: string }> }>('assets.import', { projectId, kind: 'media' });
       if (r.imported.length) toast({ kind: 'success', title: `${r.imported.length} arquivo(s) importado(s)` });
+      if (r.skipped.length) toast({ kind: 'warn', title: `${r.skipped.length} arquivo(s) ignorado(s)`, detail: r.skipped.map((s) => `${s.file}: ${s.reason}`).join('\n') });
       void reloadAssets();
     } catch (err) {
       reportError(err);
@@ -539,7 +543,7 @@ function CompositionEditor({ comp, presets, onSaved, onDeleted }: { comp: Compos
 
       <div className="flex min-h-0 flex-1 gap-3">
         {/* Mídias */}
-        <Card title="Mídias" className="flex w-60 shrink-0 flex-col" padded={false} actions={<Button size="icon" variant="ghost" aria-label="Importar" onClick={importMedia}><Upload className="h-4 w-4" /></Button>}>
+        <Card title="Mídias" className="flex w-48 shrink-0 flex-col xl:w-60" padded={false} actions={<Button size="icon" variant="ghost" aria-label="Importar" onClick={importMedia}><Upload className="h-4 w-4" /></Button>}>
           <div className="flex gap-1 p-2">
             {(['image', 'video', 'audio'] as const).map((k) => (
               <button key={k} type="button" onClick={() => setBinKind(k)} className={cx('flex-1 rounded-md py-1 text-xs', binKind === k ? 'bg-elev text-fg' : 'text-muted hover:text-fg')}>
@@ -585,7 +589,7 @@ function CompositionEditor({ comp, presets, onSaved, onDeleted }: { comp: Compos
         </div>
 
         {/* Inspetor */}
-        <Card title={selectedClip ? 'Clipe' : 'Composição'} className="w-80 shrink-0 overflow-y-auto">
+        <Card title={selectedClip ? 'Clipe' : 'Composição'} className="w-64 shrink-0 overflow-y-auto xl:w-80">
           {selectedClip && selectedTrack ? (
             <ClipInspector
               clip={selectedClip}
@@ -907,7 +911,6 @@ function Timeline({
 /* ---------------------------------------- Inspetor ---------------------------------------- */
 
 function ClipInspector({ clip, track, asset, onChange, onSplit, onDelete }: { clip: Clip; track: Track; asset?: Asset; onChange: (p: Partial<Clip>) => void; onSplit: () => void; onDelete: () => void }) {
-  const num = (v: string, f = 1000) => Math.max(0, Math.round(Number(v) * f));
   return (
     <div className="space-y-3">
       <div className="text-sm font-medium">{asset?.title ?? 'Texto'}</div>
@@ -921,14 +924,14 @@ function ClipInspector({ clip, track, asset, onChange, onSplit, onDelete }: { cl
       )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Início (s)">
-          <Input type="number" step={0.1} min={0} value={(clip.start / 1000).toFixed(2)} onChange={(e) => onChange({ start: num(e.target.value) })} />
+          <NumberField aria-label="Início em segundos" decimals={2} min={0} max={3600} value={clip.start / 1000} onCommit={(v) => onChange({ start: Math.round((v ?? 0) * 1000) })} />
         </Field>
         <Field label="Duração (s)">
-          <Input type="number" step={0.1} min={0.1} value={(clip.duration / 1000).toFixed(2)} onChange={(e) => onChange({ duration: Math.max(100, num(e.target.value)) })} />
+          <NumberField aria-label="Duração em segundos" decimals={2} min={0.1} max={3600} value={clip.duration / 1000} onCommit={(v) => onChange({ duration: Math.max(100, Math.round((v ?? 0.1) * 1000)) })} />
         </Field>
         {asset && asset.kind !== 'image' && (
           <Field label="Corte inicial (s)">
-            <Input type="number" step={0.1} min={0} value={(clip.inPoint / 1000).toFixed(2)} onChange={(e) => onChange({ inPoint: num(e.target.value) })} />
+            <NumberField aria-label="Corte inicial em segundos" decimals={2} min={0} max={36000} value={clip.inPoint / 1000} onCommit={(v) => onChange({ inPoint: Math.round((v ?? 0) * 1000) })} />
           </Field>
         )}
         {(track.kind === 'audio' || asset?.kind === 'video') && (
@@ -937,10 +940,10 @@ function ClipInspector({ clip, track, asset, onChange, onSplit, onDelete }: { cl
           </Field>
         )}
         <Field label="Fade in (s)">
-          <Input type="number" step={0.1} min={0} value={(clip.fadeInMs / 1000).toFixed(2)} onChange={(e) => onChange({ fadeInMs: num(e.target.value) })} />
+          <NumberField aria-label="Fade in em segundos" decimals={2} min={0} max={60} value={clip.fadeInMs / 1000} onCommit={(v) => onChange({ fadeInMs: Math.round((v ?? 0) * 1000) })} />
         </Field>
         <Field label="Fade out (s)">
-          <Input type="number" step={0.1} min={0} value={(clip.fadeOutMs / 1000).toFixed(2)} onChange={(e) => onChange({ fadeOutMs: num(e.target.value) })} />
+          <NumberField aria-label="Fade out em segundos" decimals={2} min={0} max={60} value={clip.fadeOutMs / 1000} onCommit={(v) => onChange({ fadeOutMs: Math.round((v ?? 0) * 1000) })} />
         </Field>
       </div>
       {asset?.kind === 'image' && (

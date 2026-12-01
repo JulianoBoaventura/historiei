@@ -415,6 +415,10 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 export type Locale = 'pt-BR' | 'en' | 'es';
 export type UpdateChannel = 'stable' | 'beta' | 'development';
 
+export type HwVideoEncoder = 'nvenc' | 'qsv' | 'amf';
+export type VideoEncoderChoice = 'auto' | 'cpu' | HwVideoEncoder;
+export type CpuEncoderPreset = 'medium' | 'fast' | 'veryfast';
+
 export interface AppSettings {
   onboardingCompleted: boolean;
   theme: ThemeMode;
@@ -431,7 +435,16 @@ export interface AppSettings {
   defaultChatModel: string;
   ffmpegPath: string;
   ffprobePath: string;
+  /** Caminho opcional do yt-dlp (baixar vídeos de referência por link). Vazio = embutido ou PATH. */
+  ytDlpPath: string;
+  /** Navegador de onde o yt-dlp lê os cookies (Instagram/TikTok costumam exigir login). Vazio = não usar. */
+  ytDlpCookiesBrowser: '' | 'firefox' | 'edge' | 'chrome' | 'brave' | 'opera';
   maxConcurrentJobs: number;
+  /** Codificação de vídeo no render: 'auto' usa a GPU (NVENC/QSV/AMF) quando disponível. */
+  render: {
+    encoder: VideoEncoderChoice;
+    cpuPreset: CpuEncoderPreset;
+  };
   backup: {
     autoEnabled: boolean;
     intervalHours: number;
@@ -479,4 +492,128 @@ export interface UpdateState {
   progress: number | null;
   message: string;
   releaseNotes: string | null;
+}
+
+/* ------------------------- Vídeos de referência ------------------------- */
+
+export type ReferenceSourceKind = 'url' | 'file';
+export type ReferenceStatus = 'importing' | 'ready' | 'analyzing' | 'analyzed' | 'failed';
+
+/** Métricas medidas localmente com FFmpeg (sem IA, sem custo). */
+export interface ReferenceMetrics {
+  durationMs: number;
+  width: number | null;
+  height: number | null;
+  aspectRatio: string;
+  hasAudio: boolean;
+  shots: Array<{ startMs: number; endMs: number }>;
+  shotCount: number;
+  avgShotMs: number;
+  medianShotMs: number;
+  minShotMs: number;
+  maxShotMs: number;
+  cutsPerMinute: number;
+  /** Cortes nos primeiros 3 segundos (intensidade do gancho visual). */
+  hookCuts: number;
+  firstCutMs: number | null;
+  /** Cortes por décimo do vídeo (curva de ritmo, 10 valores). */
+  pacingCurve: number[];
+  /** Fração do áudio com som (fala/música) — 1 = som contínuo. */
+  soundRatio: number | null;
+  color: {
+    palette: string[];
+    brightness: number;
+    saturation: number;
+    contrast: number;
+    warmth: number;
+    /** Queda de brilho do centro para as bordas (0 = nenhuma). */
+    vignette: number;
+  } | null;
+  /** Instantes (ms) dos quadros-chave extraídos. */
+  keyframeTimesMs: number[];
+  speech: { words: number; wordsPerMinute: number; hookText: string } | null;
+}
+
+/** Perfil criativo produzido pela IA a partir dos quadros, métricas e transcrição. */
+export interface ReferenceProfile {
+  summary: string;
+  format: { genre: string; tone: string; audience: string; narrativeMode: string; language: string };
+  visual: {
+    medium: string;
+    description: string;
+    promptSuffix: string;
+    negativePrompt: string;
+    palette: string;
+    lighting: string;
+    camera: string;
+    composition: string;
+    onScreenText: string;
+    captionStyle: 'word_by_word' | 'sentence' | 'none';
+    cameraFx: string;
+  };
+  structure: {
+    hook: { description: string; technique: string; durationSec: number };
+    beats: Array<{ name: string; startSec: number; endSec: number; purpose: string }>;
+    ending: { description: string; loopsToStart: boolean };
+  };
+  pacing: string;
+  audio: { voice: string; music: string; sfx: string };
+  retentionTechniques: string[];
+  /** Elementos próprios do vídeo original que NÃO devem ser copiados. */
+  doNotCopy: string[];
+  /** Técnicas reutilizáveis sugeridas pela IA (vão para a biblioteca de skills). */
+  skills: SkillDraft[];
+}
+
+/* ------------------------------ Biblioteca de skills ------------------------------ */
+
+export const SKILL_CATEGORIES = ['audio', 'animacao', 'design'] as const;
+export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
+
+/** Técnica reutilizável (o "como fazer"), sem conteúdo do vídeo de origem. */
+export interface SkillDraft {
+  category: SkillCategory;
+  name: string;
+  description: string;
+  /** Como aplicar a técnica — entra nos pedidos de roteiro/estilo. */
+  instructions: string;
+  /** Trecho de prompt de imagem em inglês (animação/design), opcional. */
+  promptHint: string;
+  tags: string[];
+}
+
+export interface Skill extends SkillDraft {
+  id: ID;
+  key: string;
+  /** Vídeos de referência em que a técnica apareceu. */
+  examples: Array<{ referenceId: ID; title: string; note: string; at: ISODate }>;
+  /** Quantas vezes a técnica foi observada/somada. */
+  uses: number;
+  favorite: boolean;
+  origin: 'ai' | 'user';
+  createdAt: ISODate;
+  updatedAt: ISODate;
+}
+
+export interface ReferenceVideo {
+  id: ID;
+  projectId: ID;
+  title: string;
+  sourceKind: ReferenceSourceKind;
+  sourceUrl: string;
+  assetId: ID | null;
+  status: ReferenceStatus;
+  meta: { platform?: string; uploader?: string; description?: string; originalTitle?: string } | null;
+  metrics: ReferenceMetrics | null;
+  transcript: string;
+  transcriptSource: string;
+  profile: ReferenceProfile | null;
+  profileModel: string;
+  /** Skills da biblioteca que esta análise criou ou reforçou. */
+  skillIds: ID[];
+  storyIds: ID[];
+  styleId: ID | null;
+  error: string | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
 }

@@ -17,7 +17,10 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[], initial: T
       const d = await loader();
       if (my === seq.current) setData(d);
     } catch (err) {
-      if (my === seq.current) setError((err as Error).message);
+      if (my === seq.current) {
+        setError((err as Error).message);
+        reportError(err, 'Não foi possível carregar');
+      }
     } finally {
       if (my === seq.current) setLoading(false);
     }
@@ -43,6 +46,8 @@ export function useAutosave<T>(value: T, save: (v: T) => Promise<void>, delay = 
   const latest = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveRef = useRef(save);
+  /** Há alteração agendada e ainda não enviada. */
+  const dirty = useRef(false);
   saveRef.current = save;
   latest.current = value;
 
@@ -51,6 +56,7 @@ export function useAutosave<T>(value: T, save: (v: T) => Promise<void>, delay = 
       clearTimeout(timer.current);
       timer.current = null;
     }
+    dirty.current = false;
     setState('saving');
     try {
       await saveRef.current(latest.current);
@@ -68,6 +74,7 @@ export function useAutosave<T>(value: T, save: (v: T) => Promise<void>, delay = 
       return;
     }
     setState('pending');
+    dirty.current = true;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), delay);
     return () => {
@@ -76,15 +83,43 @@ export function useAutosave<T>(value: T, save: (v: T) => Promise<void>, delay = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, enabled]);
 
+  // Ao desmontar (trocar de item, aba ou tela), salva o que ainda estava pendente:
+  // nada digitado se perde por mudar de tela antes do intervalo do salvamento automático.
+  useEffect(
+    () => () => {
+      if (!dirty.current) return;
+      dirty.current = false;
+      if (timer.current) clearTimeout(timer.current);
+      saveRef.current(latest.current).catch((err) => reportError(err, 'Não foi possível salvar'));
+    },
+    [],
+  );
+
   /** Reinicia o controle (ao trocar de documento), sem salvar. */
   const reset = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    dirty.current = false;
     first.current = true;
     setState('idle');
   }, []);
 
   return { state, flush, reset };
+}
+
+/** Normaliza texto para busca em pt-BR: sem acentos e sem diferença de maiúsculas. */
+export function norm(s: string | null | undefined): string {
+  return (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** Valor com atraso (para buscas enquanto o usuário digita). */
+export function useDebounced<T>(value: T, delay = 250): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return v;
 }
 
 export function saveStateLabel(s: 'idle' | 'pending' | 'saving' | 'saved' | 'error'): string {

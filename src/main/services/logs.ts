@@ -1,5 +1,5 @@
 import type { LogCategory, LogEvent, LogLevel } from '@shared/types';
-import { all, get, run, parseJson } from '../db/database';
+import { all, get, likeContains, run, parseJson } from '../db/database';
 import { log } from '../core/logger';
 
 export interface LogFilters {
@@ -77,8 +77,8 @@ function whereClause(f: LogFilters): { sql: string; params: Array<string | numbe
     p.push(f.correlationId);
   }
   if (f.search) {
-    w.push('(message LIKE ? OR action LIKE ? OR details LIKE ?)');
-    const s = `%${f.search.replace(/[%_]/g, (m) => `\\${m}`)}%`;
+    w.push('(norm(message) LIKE ? OR norm(action) LIKE ? OR norm(details) LIKE ?)');
+    const s = likeContains(f.search);
     p.push(s, s, s);
   }
   return { sql: w.length ? `WHERE ${w.join(' AND ')}` : '', params: p };

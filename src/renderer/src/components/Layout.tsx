@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import {
   LayoutDashboard, MessageSquare, BookOpen, Users, Palette, Image, AudioLines, Captions, Clapperboard, FolderKanban,
-  Send, ListChecks, ScrollText, Activity, Settings, HelpCircle, Search, CheckCircle2, AlertTriangle, Info, XCircle, X, Loader2,
+  Send, Film, Library, ListChecks, ScrollText, Activity, Settings, HelpCircle, Search, CheckCircle2, AlertTriangle, Info, XCircle, X, Loader2,
 } from 'lucide-react';
 import { useApp } from '../store/app';
 import { useT, type TKey } from '../i18n';
 import { Button, Input, Modal, KeyHint, Select, cx } from './ui';
 import { api } from '../lib/api';
 import type { SearchHitType } from './search-types';
+import { useShallow } from 'zustand/react/shallow';
 
 const NAV: Array<{ group: TKey; items: Array<{ to: string; key: TKey; icon: ReactNode; shortcut?: string }> }> = [
   {
@@ -19,6 +20,8 @@ const NAV: Array<{ group: TKey; items: Array<{ to: string; key: TKey; icon: Reac
       { to: '/stories', key: 'nav.stories', icon: <BookOpen className="h-4 w-4" />, shortcut: '3' },
       { to: '/characters', key: 'nav.characters', icon: <Users className="h-4 w-4" />, shortcut: '4' },
       { to: '/styles', key: 'nav.styles', icon: <Palette className="h-4 w-4" /> },
+      { to: '/references', key: 'nav.references', icon: <Film className="h-4 w-4" /> },
+      { to: '/skills', key: 'nav.skills', icon: <Library className="h-4 w-4" /> },
     ],
   },
   {
@@ -57,7 +60,7 @@ function Logo() {
 }
 
 function ProjectSwitcher() {
-  const { projects, currentProjectId, setCurrentProject } = useApp();
+  const { projects, currentProjectId, setCurrentProject } = useApp(useShallow((s) => ({ projects: s.projects, currentProjectId: s.currentProjectId, setCurrentProject: s.setCurrentProject })));
   const nav = useNavigate();
   return (
     <div className="flex items-center gap-2">
@@ -93,10 +96,10 @@ function JobsIndicator() {
 }
 
 function Toasts() {
-  const { toasts, dismissToast } = useApp();
+  const { toasts, dismissToast } = useApp(useShallow((s) => ({ toasts: s.toasts, dismissToast: s.dismissToast })));
   const icon = { success: <CheckCircle2 className="h-4 w-4 text-ok" />, error: <XCircle className="h-4 w-4 text-err" />, warn: <AlertTriangle className="h-4 w-4 text-warn" />, info: <Info className="h-4 w-4 text-blue" /> };
   return (
-    <div className="fixed right-4 bottom-4 z-[60] flex w-96 flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed right-4 top-16 z-[60] flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2 [&>*]:pointer-events-auto" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="animate-in flex gap-3 rounded-xl border border-line bg-panel p-3 shadow-xl">
           <div className="mt-0.5">{icon[t.kind]}</div>
@@ -116,6 +119,7 @@ function Toasts() {
 interface Hit {
   type: SearchHitType;
   id: string;
+  parentId?: string | null;
   projectId: string | null;
   title: string;
   snippet: string;
@@ -124,9 +128,9 @@ interface Hit {
 const HIT_ROUTE: Record<SearchHitType, (h: Hit) => string> = {
   project: () => '/library',
   story: (h) => `/stories?id=${h.id}`,
-  scene: () => '/stories',
-  character: () => '/characters',
-  world: () => '/characters?tab=world',
+  scene: (h) => (h.parentId ? `/stories?id=${h.parentId}&scene=${h.id}` : '/stories'),
+  character: (h) => `/characters?id=${h.id}`,
+  world: (h) => `/characters?tab=world&id=${h.id}`,
   asset: () => '/library?tab=media',
   conversation: (h) => `/chat?id=${h.id}`,
 };
@@ -135,33 +139,80 @@ const HIT_LABEL: Record<SearchHitType, string> = { project: 'Projeto', story: 'H
 function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [cursor, setCursor] = useState(0);
   const nav = useNavigate();
   const setProject = useApp((s) => s.setCurrentProject);
   useEffect(() => {
+    setCursor(0);
     if (!q.trim()) {
       setHits([]);
+      setSearching(false);
+      setError(null);
       return;
     }
+    let stale = false;
+    setSearching(true);
     const t = setTimeout(() => {
-      api<Hit[]>('search.global', { q }).then(setHits).catch(() => setHits([]));
+      api<Hit[]>('search.global', { q })
+        .then((h) => {
+          if (stale) return;
+          setHits(h);
+          setError(null);
+        })
+        .catch((err) => {
+          if (stale) return;
+          setHits([]);
+          setError((err as Error).message);
+        })
+        .finally(() => !stale && setSearching(false));
     }, 180);
-    return () => clearTimeout(t);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
   }, [q]);
+  const openHit = (h: Hit) => {
+    if (h.projectId) setProject(h.projectId);
+    nav(HIT_ROUTE[h.type](h));
+    onClose();
+    setQ('');
+  };
   return (
     <Modal open={open} onClose={onClose} title="Busca global" width="max-w-2xl">
-      <Input autoFocus placeholder="Buscar em projetos, histórias, cenas, personagens, mídias e conversas…" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="mt-3 max-h-96 space-y-1 overflow-y-auto">
-        {q && !hits.length && <div className="py-6 text-center text-sm text-muted">Nada encontrado.</div>}
-        {hits.map((h) => (
+      <Input
+        autoFocus
+        aria-label="Buscar"
+        placeholder="Buscar em projetos, histórias, cenas, personagens, mídias e conversas…"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setCursor((c) => Math.min(hits.length - 1, c + 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setCursor((c) => Math.max(0, c - 1));
+          } else if (e.key === 'Enter' && hits[cursor]) {
+            e.preventDefault();
+            openHit(hits[cursor]!);
+          }
+        }}
+      />
+      <div className="mt-3 max-h-96 space-y-1 overflow-y-auto" role="listbox" aria-label="Resultados">
+        {q.trim() && searching && !hits.length && <div className="py-6 text-center text-sm text-muted">Buscando…</div>}
+        {q.trim() && !searching && error && <div className="py-6 text-center text-sm text-err">Não foi possível buscar: {error}</div>}
+        {q.trim() && !searching && !error && !hits.length && <div className="py-6 text-center text-sm text-muted">Nada encontrado para “{q.trim()}”.</div>}
+        {hits.map((h, i) => (
           <button
             key={`${h.type}-${h.id}`}
-            className="w-full rounded-lg px-3 py-2 text-left hover:bg-elev"
-            onClick={() => {
-              if (h.projectId) setProject(h.projectId);
-              nav(HIT_ROUTE[h.type](h));
-              onClose();
-              setQ('');
-            }}
+            type="button"
+            role="option"
+            aria-selected={i === cursor}
+            className={cx('w-full rounded-lg px-3 py-2 text-left hover:bg-elev', i === cursor && 'bg-elev')}
+            onMouseEnter={() => setCursor(i)}
+            onClick={() => openHit(h)}
           >
             <div className="flex items-center gap-2 text-sm">
               <span className="rounded bg-elev px-1.5 text-[10px] text-muted uppercase">{HIT_LABEL[h.type]}</span>
@@ -185,8 +236,11 @@ export function Layout({ children }: { children: ReactNode }) {
         e.preventDefault();
         setSearchOpen(true);
       }
-      if (e.altKey && /^[1-9]$/.test(e.key)) {
-        const item = NAV.flatMap((g) => g.items).find((i) => i.shortcut === e.key);
+      const target = e.target as HTMLElement | null;
+      const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+      // Alt+número navega só fora de campos de texto (no Windows, Alt+teclado numérico digita acentos).
+      if (e.altKey && !e.ctrlKey && !typing && /^Digit[1-9]$/.test(e.code)) {
+        const item = NAV.flatMap((g) => g.items).find((i) => i.shortcut === e.code.slice(5));
         if (item) {
           e.preventDefault();
           nav(item.to);

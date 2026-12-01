@@ -3,7 +3,19 @@
 Levantamento do que **realmente existia** no ambiente de desenvolvimento (sessão em nuvem do Claude Code, 30/11–01/12/2026).
 
 ## Everything Claude Code (ECC)
-**Não instalado neste ambiente.** Não havia `~/.claude/agents`, nem `.claude/` no projeto, nem os comandos/hooks do ECC. Nenhum agente do ECC foi usado, e esta documentação não afirma o contrário. Para usar o ECC numa próxima sessão, instale-o conforme o repositório de referência e atualize este inventário.
+**Sessão 30/11–01/12 (v0.1.0):** não instalado; nenhum agente do ECC foi usado nessa etapa.
+
+**Sessão de usabilidade (01/12/2026, a pedido do usuário):** o ECC foi clonado do repositório oficial dentro da sessão em nuvem (fora do projeto; nada dele vai para o Git). Usados de fato:
+
+| Recurso do ECC | Tipo | Para quê |
+|---|---|---|
+| `react-reviewer` | agente | Estado, efeitos, corridas de carregamento, autosave, seletores do Zustand |
+| `a11y-architect` | agente | Teclado, foco em diálogos, rótulos, abas, listas clicáveis |
+| `silent-failure-hunter` | agente | Erros engolidos (`catch` vazio, falhas sem aviso) |
+| `typescript-reviewer` | agente | Tipos, validação de entrada, consultas SQL (LIKE sem escape) |
+| `e2e-testing`, `windows-desktop-e2e`, `verification-loop` | skills | Desenho dos testes de layout e comportamento com Playwright no Electron |
+
+Como o ECC não fica instalado no projeto, uma próxima sessão precisa cloná-lo de novo para usá-lo.
 
 ## O que havia
 | Recurso | Tipo | Uso neste projeto |

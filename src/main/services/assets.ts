@@ -2,7 +2,7 @@ import type { Asset, AssetKind, AssetOrigin, GenerationMeta } from '@shared/type
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { findById, findMany, insertObj, updateObj, type TableSpec } from '../db/mapper';
-import { run } from '../db/database';
+import { likeContains, run } from '../db/database';
 import { newId, nowIso } from '../core/ids';
 import { AppError, notFound } from '../core/errors';
 import { getPaths } from '../core/paths';
@@ -70,8 +70,9 @@ export function listAssets(filter: { projectId?: string; kind?: AssetKind; searc
     params.push(filter.kind);
   }
   if (filter.search) {
-    where.push('(title LIKE ? OR tags LIKE ?)');
-    params.push(`%${filter.search}%`, `%${filter.search}%`);
+    where.push("(norm(title) LIKE ? ESCAPE '\\' OR norm(tags) LIKE ? ESCAPE '\\')");
+    const like = likeContains(filter.search);
+    params.push(like, like);
   }
   return findMany<Asset>(ASSET_SPEC, `${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT 2000`, ...params);
 }

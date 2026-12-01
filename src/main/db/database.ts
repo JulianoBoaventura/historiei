@@ -19,6 +19,21 @@ export interface OpenResult {
  * Se o banco já existir e houver migrações pendentes, faz uma cópia de
  * segurança antes de migrar.
  */
+/** Texto normalizado para busca em pt-BR (sem acentos e minúsculo), igual a `searchNorm`. */
+export function searchNorm(s: unknown): string {
+  return s == null ? '' : String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** Padrão LIKE "contém" já normalizado e com %, _ e \ escapados (use com ESCAPE '\'). */
+export function likeContains(q: string): string {
+  return `%${searchNorm(q).replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+}
+
+function registerSqlFunctions(db: DatabaseSync): void {
+  // norm(texto): permite buscar "historia" e achar "HISTÓRIA" (o LIKE do SQLite só ignora maiúsculas em ASCII).
+  db.function('norm', { deterministic: true }, (v: unknown) => searchNorm(v));
+}
+
 export function openDatabase(file: string, opts: { backupDir?: string; migrations?: Migration[] } = {}): OpenResult {
   const migrations = opts.migrations ?? MIGRATIONS;
   const existed = file !== ':memory:' && existsSync(file);
@@ -26,6 +41,7 @@ export function openDatabase(file: string, opts: { backupDir?: string; migration
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
+  registerSqlFunctions(db);
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL
   );`);
@@ -113,9 +129,20 @@ export function run(sql: string, ...params: SqlValue[]): { changes: number } {
   return { changes: Number(r.changes) };
 }
 
+let txDepth = 0;
+/** Executa `fn` numa transação. Chamadas aninhadas reaproveitam a transação externa. */
 export function tx<T>(fn: () => T): T {
+  if (txDepth > 0) {
+    txDepth++;
+    try {
+      return fn();
+    } finally {
+      txDepth--;
+    }
+  }
   const db = getDb();
   db.exec('BEGIN');
+  txDepth = 1;
   try {
     const out = fn();
     db.exec('COMMIT');
@@ -123,6 +150,8 @@ export function tx<T>(fn: () => T): T {
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  } finally {
+    txDepth = 0;
   }
 }
 

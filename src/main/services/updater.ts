@@ -39,6 +39,13 @@ function notes(info: UpdateInfo): string | null {
   return info.releaseNotes.map((n) => `${n.version}: ${(n.note ?? '').replace(/<[^>]+>/g, '')}`).join('\n');
 }
 
+/** Erros do electron-updater que só significam "ainda não há versão publicada". */
+const NOTHING_PUBLISHED = new Set(['ERR_UPDATER_NO_PUBLISHED_VERSIONS', 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND', 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND']);
+
+function nothingPublished(err: unknown): boolean {
+  return NOTHING_PUBLISHED.has((err as { code?: string } | null)?.code ?? '');
+}
+
 export function initUpdater(): void {
   state.currentVersion = app.getVersion();
   if (!app.isPackaged) {
@@ -61,6 +68,10 @@ export function initUpdater(): void {
     log({ category: 'update', action: 'update.downloaded', status: 'ok', message: `Atualização ${info.version} baixada e verificada.` });
   });
   autoUpdater.on('error', (err) => {
+    if (nothingPublished(err)) {
+      set({ status: 'not-available', message: 'Você está na versão mais recente (nenhuma versão nova publicada ainda).' });
+      return;
+    }
     set({ status: 'error', message: `Falha na atualização: ${err?.message ?? err}` });
     log({ level: 'error', category: 'update', action: 'update.error', status: 'error', message: `Erro no atualizador: ${err?.message ?? err}` });
   });
@@ -80,6 +91,10 @@ export async function checkForUpdates(): Promise<UpdateState> {
   try {
     await autoUpdater.checkForUpdates();
   } catch (err) {
+    if (nothingPublished(err)) {
+      set({ status: 'not-available', message: 'Você está na versão mais recente (nenhuma versão nova publicada ainda).' });
+      return state;
+    }
     set({ status: 'error', message: `Não foi possível verificar: ${(err as Error).message}` });
   }
   return state;

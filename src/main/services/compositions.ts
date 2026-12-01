@@ -87,7 +87,7 @@ export function validateTracks(tracks: Track[]): void {
     for (const c of t.clips) {
       if (ids.has(c.id)) throw new AppError('VALIDATION', 'Clipe duplicado na timeline.');
       ids.add(c.id);
-      if (t.kind === 'text' && !c.text) throw new AppError('VALIDATION', 'Clipes de texto precisam de conteúdo.');
+      // Texto vazio é aceito ao salvar (o usuário ainda está digitando); o render ignora clipes de texto vazios.
       if (t.kind !== 'text' && !c.assetId) throw new AppError('VALIDATION', 'Clipes de mídia precisam de um arquivo.');
     }
   }

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
 import { AppError } from '../core/errors';
+import type { HwVideoEncoder } from '@shared/types';
 import { getSettings } from './settings';
 
 /**
@@ -121,4 +122,85 @@ export function runFfmpeg(
       reject(new AppError('FFMPEG', `FFmpeg terminou com erro (código ${code}).`, { details: { stderr: lastLines } }));
     });
   });
+}
+
+/**
+ * Executa o FFmpeg e devolve a saída completa (stdout binário + stderr em texto),
+ * para filtros de análise (scene/showinfo, silencedetect) e quadros brutos.
+ * Limites de memória evitam estouro com vídeos longos.
+ */
+export function runFfmpegCollect(
+  args: string[],
+  opts: { signal?: AbortSignal; maxStdoutBytes?: number; timeoutMs?: number } = {},
+): Promise<{ stdout: Buffer; stderr: string }> {
+  const maxOut = opts.maxStdoutBytes ?? 64 * 1024 * 1024;
+  return new Promise((resolve, reject) => {
+    const proc = spawn(resolveBinary('ffmpeg'), ['-hide_banner', '-nostdin', '-y', ...args], { windowsHide: true });
+    const out: Buffer[] = [];
+    let outBytes = 0;
+    let stderr = '';
+    proc.stdout.on('data', (d: Buffer) => {
+      if (outBytes + d.length <= maxOut) {
+        out.push(d);
+        outBytes += d.length;
+      }
+    });
+    proc.stderr.on('data', (d: Buffer) => {
+      if (stderr.length < 20 * 1024 * 1024) stderr += d.toString();
+    });
+    const timer = opts.timeoutMs ? setTimeout(() => proc.kill('SIGKILL'), opts.timeoutMs) : null;
+    const onAbort = () => proc.kill('SIGKILL');
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+    const done = () => {
+      if (timer) clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
+    };
+    proc.on('error', (err) => {
+      done();
+      reject(new AppError('FFMPEG', 'Não foi possível iniciar o FFmpeg.', { hint: ffmpegHint(), cause: err }));
+    });
+    proc.on('close', (code) => {
+      done();
+      if (opts.signal?.aborted) return reject(new AppError('CANCELLED', 'Operação cancelada.'));
+      if (code === 0) return resolve({ stdout: Buffer.concat(out), stderr });
+      const lastLines = stderr.trim().split('\n').slice(-6).join('\n');
+      reject(new AppError('FFMPEG', `FFmpeg terminou com erro (código ${code}).`, { details: { stderr: lastLines } }));
+    });
+  });
+}
+
+/* --------------------------- Aceleração por hardware --------------------------- */
+
+export const HW_ENCODERS: Array<{ id: HwVideoEncoder; codec: string; label: string }> = [
+  { id: 'nvenc', codec: 'h264_nvenc', label: 'NVIDIA NVENC' },
+  { id: 'qsv', codec: 'h264_qsv', label: 'Intel Quick Sync' },
+  { id: 'amf', codec: 'h264_amf', label: 'AMD AMF' },
+];
+
+let hwCache: { bin: string; result: Promise<HwVideoEncoder[]> } | null = null;
+
+/**
+ * Descobre quais encoders H.264 por GPU funcionam nesta máquina. Não basta o FFmpeg
+ * listar o encoder: é preciso driver e placa compatíveis, então cada um é testado
+ * codificando alguns quadros. O resultado fica em cache enquanto o caminho do FFmpeg não mudar.
+ */
+export function detectHwEncoders(force = false): Promise<HwVideoEncoder[]> {
+  const bin = resolveBinary('ffmpeg');
+  if (!force && hwCache?.bin === bin) return hwCache.result;
+  const test = (codec: string, pixFmt: string) =>
+    new Promise<boolean>((resolve) => {
+      execFile(
+        bin,
+        ['-hide_banner', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=30:d=0.2', '-pix_fmt', pixFmt, '-c:v', codec, '-f', 'null', '-'],
+        { timeout: 20_000, windowsHide: true },
+        (err) => resolve(!err),
+      );
+    });
+  const result = (async () => {
+    const ok: HwVideoEncoder[] = [];
+    for (const e of HW_ENCODERS) if (await test(e.codec, e.id === 'qsv' ? 'nv12' : 'yuv420p')) ok.push(e.id);
+    return ok;
+  })();
+  hwCache = { bin, result };
+  return result;
 }

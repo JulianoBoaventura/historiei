@@ -1,7 +1,7 @@
 {
   "name": "historiei",
   "productName": "HISTORIEI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "HISTORIEI — estúdio desktop de criação audiovisual com IA. Sua imaginação. Sua história. Sua produção.",
   "main": "./out/main/index.js",
   "author": "Juliano Boaventura",
@@ -21,10 +21,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && node tests/e2e/run-e2e.mjs",
+    "test:ui": "npm run build && node tests/e2e/behavior.mjs && node tests/e2e/layout.mjs",
     "audit:secrets": "node scripts/scan-secrets.mjs",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "dist:dir": "npm run build && electron-builder --dir --publish never",
-    "release": "npm run build && electron-builder --win --publish always"
+    "release": "npm run build && electron-builder --win --publish always",
+    "bench:render": "node tests/bench/bench.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

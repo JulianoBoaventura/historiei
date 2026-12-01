@@ -5,6 +5,7 @@ import type { IpcChannel, IpcParsed } from '@shared/ipc';
 import { AppError } from '../core/errors';
 import { getPaths } from '../core/paths';
 import { log } from '../core/logger';
+import { tx } from '../db/database';
 import { cancelJob, listJobs, setJobConcurrency } from '../core/jobs';
 import * as settings from '../services/settings';
 import * as creds from '../services/credentials';
@@ -29,6 +30,10 @@ import * as backup from '../services/backup';
 import * as updater from '../services/updater';
 import { globalSearch } from '../services/search';
 import { dashboardSummary } from '../services/dashboard';
+import * as references from '../services/references';
+import * as skills from '../services/skills';
+import { normalizeSkillDrafts } from '../services/skill-logic';
+import { ytDlpVersion } from '../services/ytdlp';
 import { getImageProvider } from '../providers/image';
 import { getSttProvider, getTtsProvider } from '../providers/audio';
 import { PROVIDERS } from '@shared/providers';
@@ -156,7 +161,7 @@ export const handlers: Handlers = {
   'scenes.list': ({ storyId }) => narrative.listScenes(storyId),
   'scenes.create': ({ storyId, title }) => narrative.createScene(storyId, title),
   'scenes.bulkCreate': ({ storyId, scenes }) => {
-    const created = scenes.map((s) => narrative.createScene(storyId, s.title, s));
+    const created = tx(() => scenes.map((s) => narrative.createScene(storyId, s.title, s)));
     log({ category: 'story', action: 'scenes.bulkCreate', source: 'user', status: 'ok', message: `${created.length} cena(s) criada(s) a partir do assistente.` });
     return narrative.listScenes(storyId);
   },
@@ -182,6 +187,44 @@ export const handlers: Handlers = {
     return true;
   },
 
+  'references.list': ({ projectId }) => references.listReferences(projectId),
+  'references.get': ({ id }) => ({ reference: references.getReference(id), frames: references.referenceFrames(id) }),
+  'references.addUrl': ({ projectId, url }) => references.addFromUrl(projectId, url),
+  'references.addFile': async ({ projectId }, win) => {
+    const [file] = await pickFiles(win, 'video', false, 'Escolha o vídeo de referência');
+    return file ? references.addFromFile(projectId, file) : null;
+  },
+  'references.update': ({ id, patch }) => references.updateReference(id, patch),
+  'references.delete': ({ id, deleteVideo }) => {
+    references.deleteReference(id, deleteVideo);
+    return true;
+  },
+  'references.remeasure': ({ id }) => references.remeasure(id),
+  'references.analyze': (input) => references.startAnalysis(input),
+  'references.createStyle': ({ id, applyToProject }) => references.createStyleFromReference(id, applyToProject),
+  'references.createStory': (input) => references.startStoryFromReference(input),
+  'skills.list': (f) => skills.listSkills(f),
+  'skills.save': (input) => skills.saveSkill(input),
+  'skills.favorite': ({ id, favorite }) => skills.setSkillFavorite(id, favorite),
+  'skills.delete': ({ id }) => {
+    skills.deleteSkill(id);
+    return true;
+  },
+  'skills.createStyle': (input) => skills.styleFromSkills(input),
+  'skills.createStory': (input) => references.startStory(input),
+  'skills.export': async ({ ids }, win) => saveTextFile(win, 'historiei-skills.json', skills.exportSkills(ids), 'Exportar biblioteca de skills'),
+  'skills.import': async (_i, win) => {
+    const [file] = await pickFiles(win, 'any', false, 'Importar skills (JSON)');
+    if (!file) return { imported: 0 };
+    return skills.importSkills(readFileSync(file, 'utf8'), normalizeSkillDrafts);
+  },
+  'references.tools': async () => {
+    try {
+      return { ytDlp: { ok: true, detail: await ytDlpVersion() } };
+    } catch (err) {
+      return { ytDlp: { ok: false, detail: (err as AppError).hint ?? (err as Error).message } };
+    }
+  },
   'styles.list': () => styles.listStyles(),
   'styles.save': (input) => styles.saveStyle(input),
   'styles.duplicate': ({ id }) => styles.duplicateStyle(id),

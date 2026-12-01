@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import { useState } from 'react';
 import { Sparkles, KeyRound, FolderPlus, ShieldCheck, ArrowRight, Check } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -12,7 +13,7 @@ const ACCENTS = ['#8B5CF6', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#EC4899
 
 /** Primeiro uso: aparência, privacidade/custos e primeiro projeto. Nenhuma chave é exigida para começar. */
 export function Onboarding() {
-  const { settings, updateSettings, refreshProjects, setCurrentProject, appInfo } = useApp();
+  const { settings, updateSettings, refreshProjects, setCurrentProject, appInfo } = useApp(useShallow((s) => ({ settings: s.settings, updateSettings: s.updateSettings, refreshProjects: s.refreshProjects, setCurrentProject: s.setCurrentProject, appInfo: s.appInfo })));
   const nav = useNavigate();
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');

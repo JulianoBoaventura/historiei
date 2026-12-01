@@ -12,6 +12,8 @@ import { ChatPage } from './pages/Chat';
 import { StoriesPage } from './pages/Stories';
 import { CharactersPage } from './pages/Characters';
 import { StylesPage } from './pages/Styles';
+import { ReferencesPage } from './pages/References';
+import { SkillsPage } from './pages/Skills';
 import { ImagesPage } from './pages/Images';
 import { AudioPage } from './pages/Audio';
 import { SubtitlesPage } from './pages/Subtitles';
@@ -23,6 +25,7 @@ import { LogsPage } from './pages/Logs';
 import { HealthPage } from './pages/Health';
 import { SettingsPage } from './pages/Settings';
 import { HelpPage } from './pages/Help';
+import { useShallow } from 'zustand/react/shallow';
 
 function useThemeSync(settings: AppSettings | null) {
   useEffect(() => {
@@ -46,7 +49,7 @@ function useThemeSync(settings: AppSettings | null) {
 }
 
 export function App() {
-  const { ready, init, settings, upsertJob, setSettings, toast } = useApp();
+  const { ready, init, settings, upsertJob, setSettings, toast } = useApp(useShallow((s) => ({ ready: s.ready, init: s.init, settings: s.settings, upsertJob: s.upsertJob, setSettings: s.setSettings, toast: s.toast })));
   const [error, setError] = useState<string | null>(null);
   useThemeSync(settings);
   useEffect(() => {
@@ -89,6 +92,8 @@ export function App() {
           <Route path="/stories" element={<StoriesPage />} />
           <Route path="/characters" element={<CharactersPage />} />
           <Route path="/styles" element={<StylesPage />} />
+          <Route path="/references" element={<ReferencesPage />} />
+          <Route path="/skills" element={<SkillsPage />} />
           <Route path="/images" element={<ImagesPage />} />
           <Route path="/audio" element={<AudioPage />} />
           <Route path="/subtitles" element={<SubtitlesPage />} />

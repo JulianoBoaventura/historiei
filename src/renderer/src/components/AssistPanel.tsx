@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Wand2, Copy, Replace, ListPlus, Check } from 'lucide-react';
 import type { IpcInput } from '@shared/ipc';
 import { api } from '../lib/api';
@@ -54,6 +54,13 @@ export function AssistPanel({
   const [result, setResult] = useState<{ text: string; task: AssistTask; usage?: { inputTokens?: number; outputTokens?: number } } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Acompanha a aba/campo em que o usuário está (ex.: Roteiro → tarefa "Roteiro").
+  useEffect(() => {
+    if (defaultTask && tasks.includes(defaultTask)) setTask(defaultTask);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultTask]);
+  /** Tarefas de análise: o resultado é um relatório, não um texto para colocar no campo. */
+  const analysis = result?.task === 'continuity';
 
   const run = async () => {
     setBusy(true);
@@ -101,6 +108,7 @@ export function AssistPanel({
       <Button variant="primary" className="w-full justify-center" loading={busy} disabled={!model} onClick={run} icon={<Wand2 className="h-4 w-4" />}>
         {busy ? 'Gerando…' : 'Gerar com IA'}
       </Button>
+      {!model && <p className="text-[11px] text-faint">Escolha um provedor configurado e um modelo para gerar. As chaves ficam em Configurações → Provedores.</p>}
       {result && (
         <div className="space-y-2 rounded-lg border border-line bg-panel-2 p-3">
           <div className="max-h-96 overflow-y-auto text-sm">
@@ -117,12 +125,12 @@ export function AssistPanel({
                 Criar cenas
               </Button>
             )}
-            {onReplace && result.task !== 'scenes' && (
+            {onReplace && result.task !== 'scenes' && !analysis && (
               <Button size="sm" onClick={() => onReplace(result.text, result.task)} icon={<Replace className="h-3.5 w-3.5" />}>
                 Substituir
               </Button>
             )}
-            {onAppend && result.task !== 'scenes' && (
+            {onAppend && result.task !== 'scenes' && !analysis && (
               <Button size="sm" onClick={() => onAppend(result.text, result.task)} icon={<ListPlus className="h-3.5 w-3.5" />}>
                 Acrescentar
               </Button>

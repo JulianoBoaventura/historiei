@@ -42,6 +42,6 @@ publish:
   provider: github
   owner: JulianoBoaventura
   repo: historiei
-  private: true
+  private: false
   releaseType: release
 electronLanguages: [pt-BR, en-US, es]

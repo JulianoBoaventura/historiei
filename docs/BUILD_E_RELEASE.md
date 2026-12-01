@@ -28,5 +28,5 @@ Coloque `ffmpeg.exe` e `ffprobe.exe` (build GPL ou LGPL, com a licença) em `res
    - `v0.2.0-alpha.1` → pré-release no canal **Development**.
 4. O app lê o canal em Configurações → Atualizações. Baixar e instalar sempre pedem confirmação do usuário.
 
-### Repositório privado
-O `electron-builder.yml` aponta para `JulianoBoaventura/historiei` (privado). Com repositório privado, o electron-updater dos usuários não consegue ler as releases sem token. Opções: publicar releases num repositório público separado (ex.: `historiei-releases`, ajustando `publish.repo`) ou usar um servidor genérico.
+### Repositório
+O `electron-builder.yml` publica em `JulianoBoaventura/historiei`, que é **público** desde 01/12/2026, então o electron-updater lê as releases sem token. Se o repositório voltar a ser privado, publique as releases num repositório público separado (ex.: `historiei-releases`, ajustando `publish.repo`) ou use um servidor genérico.

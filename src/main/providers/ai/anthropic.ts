@@ -35,7 +35,15 @@ export function createAnthropicProvider(apiKey: string): ChatProvider {
         model: req.model,
         max_tokens: req.maxTokens ?? 32_000,
         system: req.system || undefined,
-        messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+        messages: req.messages.map((m) => ({
+          role: m.role,
+          content: m.images?.length
+            ? [
+                ...m.images.map((img) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: img.mime, data: img.base64 } })),
+                { type: 'text' as const, text: m.content },
+              ]
+            : m.content,
+        })),
         ...(req.effort ? { output_config: { effort: req.effort } } : {}),
         ...(useFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       };

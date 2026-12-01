@@ -39,8 +39,13 @@ export function AudioPage() {
               />
             }
           />
-          {tab === 'tts' && <TtsTab projectId={projectId} />}
-          {tab === 'stt' && <SttTab projectId={projectId} />}
+          {/* TTS e STT ficam montados para não perder o texto digitado ao trocar de aba. */}
+          <div className={tab === 'tts' ? 'contents' : 'hidden'}>
+            <TtsTab projectId={projectId} />
+          </div>
+          <div className={tab === 'stt' ? 'contents' : 'hidden'}>
+            <SttTab projectId={projectId} />
+          </div>
           {tab === 'library' && <AudioLibrary projectId={projectId} />}
         </div>
       )}
@@ -373,7 +378,7 @@ function AudioLibrary({ projectId }: { projectId: string }) {
                   {formatMs(a.durationMs)} · {formatBytes(a.sizeBytes)} · {formatDate(a.createdAt)}
                 </div>
               </div>
-              <audio controls preload="none" src={mediaUrl(a.id)} className="h-9 w-72" />
+              <audio controls preload="none" src={mediaUrl(a.id)} className="h-9 w-56 xl:w-72" />
               <Button size="icon" variant="ghost" aria-label="Mostrar na pasta" onClick={() => api('assets.reveal', { id: a.id }).catch(reportError)}>
                 <FolderOpen className="h-4 w-4" />
               </Button>
