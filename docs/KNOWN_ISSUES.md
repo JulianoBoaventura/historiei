@@ -8,3 +8,5 @@
 6. **Atualização automática com repositório privado.** O electron-updater só lê releases de repositório privado com token. Para atualizar usuários finais, use um repositório público só de releases ou outro provedor (ver docs/BUILD_E_RELEASE.md).
 7. **Idiomas.** Só pt-BR traduzido.
 8. **Preços de API.** A tabela de custos vem vazia de propósito: os valores mudam e dependem do plano; informe-os em Configurações → Custos para que as estimativas apareçam.
+9. **Narração longa numa chamada só.** A geração de voz envia o texto inteiro em uma requisição. Os provedores limitam o tamanho (OpenAI TTS: 4.096 caracteres, ~4 min de fala; ElevenLabs multilingual v2: 10.000, ~10 min). Para vídeos de 15–30 min, gere a narração por cena ou por parte até o app dividir o texto sozinho.
+10. **Render: números de referência** em docs/DESEMPENHO_RENDER.md. Sem GPU compatível, a opção "Rápido" da CPU corta ~40% do tempo com perda pequena de qualidade.

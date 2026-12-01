@@ -9,3 +9,8 @@
 **Testes (commit 8c0f510).** 34 testes unitários (banco, migrações, credenciais, mascaramento, domínio, mídia, legendas, texto). Teste ponta a ponta com Playwright no Electron em diretório de dados temporário, cobrindo segurança da ponte, onboarding, rejeição de IPC inválido, autosave, versões, cenas, estilos, ausência de simulação, confirmação de publicação, render real com FFmpeg, backup, saúde, todas as rotas sem erros de console.
 
 **Empacotamento e CI (este commit).** Ícone gerado (`scripts/make-icon.py`), `electron-builder.yml` (NSIS por usuário, dados preservados na desinstalação), varredura de segredos, workflows de CI e release por tag com canais. O Wine falhou neste ambiente (`free(): invalid pointer`, inclusive `wine cmd`), então o instalador foi compilado com o makensis nativo do Linux (`scripts/build-installer-linux.sh`). Texto de ajuda do FFmpeg corrigido (dizia que o instalador já incluía o FFmpeg, o que não é verdade nesta versão). Documentação de continuidade criada.
+
+## 01/12/2026 — motor de render
+
+Diagnóstico medido no PC de referência (ver docs/DESEMPENHO_RENDER.md). Achados: só libx264 na CPU com a GPU parada; `colorbalance` do acabamento dominava os filtros; um FFmpeg único com todas as cenas fazia a memória crescer com a duração e estourava o limite de 32.767 caracteres de linha de comando do Windows a partir de ~5 min. Correções: render em trechos paralelos, encoder por GPU com fallback, `lutyuv` para o calor. Kit de benchmark em `tests/bench` (`npm run bench:render`).
+

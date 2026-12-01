@@ -6,6 +6,7 @@
  * 3) mede: CPU (libx264 medium, como o app faz sem GPU), CPU rápida (veryfast) e cada encoder de GPU que funcionar.
  * Resultados: <pasta>/planos/resultados.json (a pasta é impressa no início).
  */
+/* eslint-disable no-console -- script de terminal: imprime os resultados */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';

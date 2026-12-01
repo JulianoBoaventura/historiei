@@ -7,6 +7,7 @@
  * --par: trechos renderizados ao mesmo tempo (padrão 1). Planos antigos (um FFmpeg só) também rodam.
  * Resultado: uma linha JSON por medição e resultados.json na pasta dos planos.
  */
+/* eslint-disable no-console -- script de terminal: imprime os resultados */
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
