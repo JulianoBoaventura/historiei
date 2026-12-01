@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Send, Plus, RefreshCw, Trash2, Save, CalendarClock, Ban, AlertTriangle, CheckCircle2, Film, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Send, Plus, X, RefreshCw, Trash2, Save, CalendarClock, Ban, AlertTriangle, CheckCircle2, Film, Users } from 'lucide-react';
 import type { Publication, PublicationStatus, PublicationTarget } from '@shared/types';
 import { parseHashtags } from '@shared/text';
 import { api, formatDate } from '../lib/api';
@@ -51,6 +51,22 @@ export function PublishPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accLoading, setAccLoading] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const dirtyRef = useRef(false);
+  // Trocar de projeto fecha o rascunho aberto (ele pertence ao projeto anterior).
+  useEffect(() => {
+    setDraft(null);
+    dirtyRef.current = false;
+  }, [project?.id]);
+  /** Pede confirmação antes de descartar alterações não salvas do rascunho aberto. */
+  const leaveDraft = async (): Promise<boolean> => {
+    if (!dirtyRef.current) return true;
+    const ok = await confirmDialog({ title: 'Descartar alterações?', message: 'O rascunho aberto tem alterações que ainda não foram salvas.', confirmLabel: 'Descartar', danger: true });
+    if (ok) dirtyRef.current = false;
+    return ok;
+  };
+  const switchTo = async (next: Draft | null) => {
+    if (await leaveDraft()) setDraft(next);
+  };
 
   const loadAccounts = async (refresh = false) => {
     if (!zernioOk) return;
@@ -68,8 +84,11 @@ export function PublishPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zernioOk]);
 
-  const open = (p: Publication) =>
-    setDraft({ id: p.id, title: p.title, content: p.content, hashtags: p.hashtags.map((h) => `#${h}`).join(' '), assetIds: p.assetIds, targets: p.targets, scheduledFor: isoToLocal(p.scheduledFor), publishNow: p.publishNow });
+  const toDraft = (p: Publication): Draft => ({ id: p.id, title: p.title, content: p.content, hashtags: p.hashtags.map((h) => `#${h}`).join(' '), assetIds: p.assetIds, targets: p.targets, scheduledFor: isoToLocal(p.scheduledFor), publishNow: p.publishNow });
+  const open = (p: Publication) => {
+    if (draft?.id === p.id) return;
+    void switchTo(toDraft(p));
+  };
   const replace = (p: Publication) => setPubs((xs) => (xs.some((x) => x.id === p.id) ? xs.map((x) => (x.id === p.id ? p : x)) : [p, ...xs]));
   const current = draft?.id ? pubs.find((p) => p.id === draft.id) : undefined;
 
@@ -82,7 +101,7 @@ export function PublishPage() {
         actions={
           <>
             <Tabs value={tab} onChange={setTab} items={[{ id: 'list', label: 'Publicações' }, { id: 'calendar', label: 'Calendário', icon: <CalendarClock className="h-3.5 w-3.5" /> }]} />
-            <Button variant="primary" onClick={() => setDraft(emptyDraft())} icon={<Plus className="h-4 w-4" />}>
+            <Button variant="primary" onClick={() => void switchTo(emptyDraft())} icon={<Plus className="h-4 w-4" />}>
               Nova publicação
             </Button>
           </>
@@ -96,7 +115,7 @@ export function PublishPage() {
           ) : tab === 'calendar' ? (
             <Calendar pubs={pubs} onOpen={open} />
           ) : pubs.length === 0 ? (
-            <Empty icon={<Send className="h-8 w-8" />} title="Nenhuma publicação" action={<Button variant="primary" onClick={() => setDraft(emptyDraft())}>Criar rascunho</Button>}>
+            <Empty icon={<Send className="h-8 w-8" />} title="Nenhuma publicação" action={<Button variant="primary" onClick={() => void switchTo(emptyDraft())}>Criar rascunho</Button>}>
               Monte o post com vídeo, legenda e hashtags, escolha as contas e defina a data. O envio só acontece quando você confirmar.
             </Empty>
           ) : (
@@ -120,7 +139,7 @@ export function PublishPage() {
           )}
         </div>
         {draft && (
-          <aside className="w-[30rem] shrink-0 overflow-y-auto">
+          <aside className="w-[22rem] shrink-0 overflow-y-auto xl:w-[30rem]">
             <DraftEditor
               key={draft.id ?? 'new'}
               initial={draft}
@@ -130,11 +149,15 @@ export function PublishPage() {
               accLoading={accLoading}
               zernioOk={zernioOk}
               onReloadAccounts={() => loadAccounts(true)}
+              onDirty={(v) => (dirtyRef.current = v)}
+              onClose={() => void switchTo(null)}
               onSaved={(p) => {
                 replace(p);
-                open(p);
+                dirtyRef.current = false;
+                setDraft(toDraft(p));
               }}
               onDeleted={() => {
+                dirtyRef.current = false;
                 setDraft(null);
                 void reload();
               }}
@@ -147,7 +170,7 @@ export function PublishPage() {
 }
 
 function DraftEditor({
-  initial, pub, projectId, accounts, accLoading, zernioOk, onReloadAccounts, onSaved, onDeleted,
+  initial, pub, projectId, accounts, accLoading, zernioOk, onReloadAccounts, onSaved, onDeleted, onDirty, onClose,
 }: {
   initial: Draft;
   pub?: Publication;
@@ -158,10 +181,16 @@ function DraftEditor({
   onReloadAccounts: () => void;
   onSaved: (p: Publication) => void;
   onDeleted: () => void;
+  onDirty: (dirty: boolean) => void;
+  onClose: () => void;
 }) {
   const toast = useApp((s) => s.toast);
   const settings = useApp((s) => s.settings);
   const [d, setD] = useState(initial);
+  useEffect(() => {
+    onDirty(JSON.stringify(d) !== JSON.stringify(initial));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, initial]);
   const [busy, setBusy] = useState<string | null>(null);
   const [pick, setPick] = useState(false);
   const { assets: videos } = useAssets(projectId, 'video');
@@ -256,7 +285,12 @@ function DraftEditor({
   return (
     <Card
       title={d.id ? 'Publicação' : 'Nova publicação'}
-      actions={pub && <Badge tone={STATUS[pub.status].tone}>{STATUS[pub.status].label}</Badge>}
+      actions={
+        <>
+          {pub && <Badge tone={STATUS[pub.status].tone}>{STATUS[pub.status].label}</Badge>}
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Fechar rascunho" title="Fechar" icon={<X className="h-4 w-4" />} />
+        </>
+      }
     >
       {locked && (
         <p className="mb-3 flex gap-2 rounded-lg bg-blue/10 p-2.5 text-xs text-muted">
@@ -405,18 +439,18 @@ function Calendar({ pubs, onOpen }: { pubs: Publication[]; onOpen: (p: Publicati
   return (
     <div>
       <div className="mb-3 flex items-center gap-2">
-        <Button size="sm" onClick={() => setOffset(offset - 1)}>
+        <Button size="sm" onClick={() => setOffset(offset - 1)} aria-label="Mês anterior">
           ‹
         </Button>
         <span className="w-40 text-center text-sm font-medium capitalize">{base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}</span>
-        <Button size="sm" onClick={() => setOffset(offset + 1)}>
+        <Button size="sm" onClick={() => setOffset(offset + 1)} aria-label="Próximo mês">
           ›
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setOffset(0)}>
           Hoje
         </Button>
       </div>
-      <div className="grid grid-cols-7 gap-1 text-xs">
+      <div className="grid min-w-0 grid-cols-[repeat(7,minmax(0,1fr))] gap-1 text-xs">
         {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => (
           <div key={d} className="px-1 py-1 text-center text-muted">
             {d}

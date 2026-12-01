@@ -37,5 +37,6 @@ Atualizada em 01/12/2026 (versão 0.1.0). Estados: Planejada, Em desenvolvimento
 | Atualizações | electron-updater com canais Stable/Beta/Development | Implementada | Depende do repositório no GitHub e de uma release publicada |
 | Distribuição | Instalador NSIS `HISTORIEI-Setup.exe` | Em testes | Gerado no Linux com makensis nativo; instalação no Windows ainda não testada |
 | Distribuição | CI (lint, typecheck, testes, E2E, build Windows) e release por tag | Implementada | Roda quando o repositório existir no GitHub |
+| Qualidade | Teste de layout (32 telas × 4 tamanhos) e de comportamento (campos, filtros, busca, autosave, diálogos) | Implementada | `npm run test:ui`; 0 problemas de layout e 12/12 verificações em 01/12/2026 |
 | Idiomas | Interface em pt-BR | Implementada | Inglês/espanhol: estrutura existe, traduções não |
 | Assinatura de código | Certificado para o instalador | Bloqueada | Exige certificado pago (decisão do usuário) |

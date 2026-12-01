@@ -34,12 +34,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg xvfb
           xvfb-run -a node tests/e2e/run-e2e.mjs
-      - name: Capturas do E2E
+      - name: Teste de comportamento da interface (campos, filtros, busca, autosave)
+        run: xvfb-run -a -s "-screen 0 2400x1400x24" node tests/e2e/behavior.mjs
+      - name: Teste de layout (4 tamanhos de janela, 32 telas)
+        run: xvfb-run -a -s "-screen 0 2400x1400x24" node tests/e2e/layout.mjs
+      - name: Capturas do E2E e do layout
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-screenshots
-          path: test-results/e2e/
+          path: |
+            test-results/e2e/
+            test-results/layout/
           if-no-files-found: ignore
 
   windows:

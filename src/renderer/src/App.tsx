@@ -23,6 +23,7 @@ import { LogsPage } from './pages/Logs';
 import { HealthPage } from './pages/Health';
 import { SettingsPage } from './pages/Settings';
 import { HelpPage } from './pages/Help';
+import { useShallow } from 'zustand/react/shallow';
 
 function useThemeSync(settings: AppSettings | null) {
   useEffect(() => {
@@ -46,7 +47,7 @@ function useThemeSync(settings: AppSettings | null) {
 }
 
 export function App() {
-  const { ready, init, settings, upsertJob, setSettings, toast } = useApp();
+  const { ready, init, settings, upsertJob, setSettings, toast } = useApp(useShallow((s) => ({ ready: s.ready, init: s.init, settings: s.settings, upsertJob: s.upsertJob, setSettings: s.setSettings, toast: s.toast })));
   const [error, setError] = useState<string | null>(null);
   useThemeSync(settings);
   useEffect(() => {

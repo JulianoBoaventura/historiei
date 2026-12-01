@@ -6,4 +6,4 @@
 4. **Release oficial:** decidir onde ficam as releases para a atualização automática (ver docs/BUILD_E_RELEASE.md) e gerar `v0.1.1` pelo GitHub Actions.
 5. Melhorias candidatas: FFmpeg embutido no instalador, traduções EN/ES, prévia do editor mais fiel, geração de vídeo por IA (quando o usuário escolher um provedor).
 
-Comandos de verificação: `npm run lint && npm run typecheck && npm test && npm run test:e2e && npm run audit:secrets`.
+Comandos de verificação: `npm run lint && npm run typecheck && npm test && npm run test:e2e && npm run test:ui && npm run audit:secrets`. Os testes de interface no Linux precisam de tela grande: `xvfb-run -a -s "-screen 0 2400x1400x24" npm run test:ui`.

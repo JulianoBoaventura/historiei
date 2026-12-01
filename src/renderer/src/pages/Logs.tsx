@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { ScrollText, Download, FileJson, Trash2, RefreshCw, Search, Package } from 'lucide-react';
 import type { LogCategory, LogEvent, LogLevel } from '@shared/types';
 import { LOG_CATEGORIES, LOG_LEVELS } from '@shared/types';
+import { norm } from '../lib/hooks';
 import { api, formatDate, onEvent } from '../lib/api';
 import { useApp, useCurrentProject, reportError } from '../store/app';
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, cx } from '../components/ui';
@@ -29,6 +30,9 @@ export function LogsPage() {
   const [live, setLive] = useState(true);
   const [detail, setDetail] = useState<LogEvent | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [usageError, setUsageError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const seq = useRef(0);
 
   const filters = () => ({
     levels: level ? [level] : undefined,
@@ -40,15 +44,35 @@ export function LogsPage() {
     offset: 0,
   });
   const load = async () => {
+    const my = ++seq.current;
     setLoading(true);
     try {
       const r = await api<{ items: LogEvent[]; total: number }>('logs.query', filters());
+      // Só a resposta do filtro mais recente é exibida.
+      if (my !== seq.current) return;
       setItems(r.items);
       setTotal(r.total);
     } catch (err) {
-      reportError(err);
+      if (my === seq.current) reportError(err, 'Não foi possível carregar os logs');
     } finally {
-      setLoading(false);
+      if (my === seq.current) setLoading(false);
+    }
+  };
+  const loadMore = async () => {
+    const my = seq.current;
+    setLoadingMore(true);
+    try {
+      const r = await api<{ items: LogEvent[]; total: number }>('logs.query', { ...filters(), offset: items.length });
+      if (my !== seq.current) return;
+      setItems((xs) => {
+        const seen = new Set(xs.map((x) => x.id));
+        return [...xs, ...r.items.filter((x) => !seen.has(x.id))];
+      });
+      setTotal(r.total);
+    } catch (err) {
+      reportError(err, 'Não foi possível carregar mais eventos');
+    } finally {
+      setLoadingMore(false);
     }
   };
   useEffect(() => {
@@ -57,7 +81,9 @@ export function LogsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, category, onlyProject, search, from]);
   useEffect(() => {
-    api<Usage>('usage.summary', { sinceDays: 30 }).then(setUsage).catch(() => undefined);
+    api<Usage>('usage.summary', { sinceDays: 30 })
+      .then(setUsage)
+      .catch((err) => setUsageError((err as Error).message));
   }, []);
   useEffect(() => {
     if (!live) return;
@@ -65,11 +91,12 @@ export function LogsPage() {
       if (level && e.level !== level) return;
       if (category && e.category !== category) return;
       if (onlyProject && project && e.projectId !== project.id) return;
-      if (search && !`${e.message} ${e.action}`.toLowerCase().includes(search.toLowerCase())) return;
+      if (search.trim() && !norm(`${e.message} ${e.action} ${e.details ? JSON.stringify(e.details) : ''}`).includes(norm(search.trim()))) return;
+      if (from && e.ts < new Date(from).toISOString()) return;
       setItems((xs) => [e, ...xs].slice(0, 1000));
       setTotal((n) => n + 1);
     });
-  }, [live, level, category, onlyProject, project, search]);
+  }, [live, level, category, onlyProject, project, search, from]);
 
   const exportAs = async (format: 'json' | 'csv') => {
     try {
@@ -121,6 +148,7 @@ export function LogsPage() {
           </>
         }
       />
+      {usageError && <p className="mb-3 text-xs text-warn">Resumo de uso indisponível: {usageError}</p>}
       {usage && usage.byProvider.length > 0 && (
         <Card title="Uso de provedores (30 dias)" className="mb-3">
           <table className="w-full text-xs">
@@ -206,7 +234,14 @@ export function LogsPage() {
             </thead>
             <tbody>
               {items.map((e) => (
-                <tr key={e.id} onClick={() => setDetail(e)} className={cx('cursor-pointer border-t border-line hover:bg-panel-2', e.level === 'error' && 'bg-err/5')}>
+                <tr
+                  key={e.id}
+                  tabIndex={0}
+                  aria-label={`Ver detalhes: ${e.action}`}
+                  onClick={() => setDetail(e)}
+                  onKeyDown={(k) => (k.key === 'Enter' || k.key === ' ') && (k.preventDefault(), setDetail(e))}
+                  className={cx('cursor-pointer border-t border-line hover:bg-panel-2 focus-visible:bg-panel-2 focus-visible:outline-none', e.level === 'error' && 'bg-err/5')}
+                >
                   <td className="whitespace-nowrap p-2 text-faint">{formatDate(e.ts)}</td>
                   <td className="p-2">
                     <Badge tone={LEVEL_TONE[e.level]}>{e.level}</Badge>
@@ -219,6 +254,13 @@ export function LogsPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {!loading && items.length < total && (
+          <div className="flex justify-center p-3">
+            <Button size="sm" loading={loadingMore} onClick={loadMore}>
+              Carregar mais ({total - items.length} restantes)
+            </Button>
+          </div>
         )}
       </div>
       {detail && (

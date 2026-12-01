@@ -7,7 +7,7 @@ import { withCostConfirm } from '../lib/actions';
 import { useLoad, useStyles } from '../lib/hooks';
 import { useApp, useCurrentProject, reportError } from '../store/app';
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, cx } from '../components/ui';
-import { JobInline, MediaThumb, ProjectGate, ProviderNotice, useAssets } from '../components/common';
+import { JobInline, MediaThumb, ProjectGate, ProviderNotice, useAssets, FilteredEmpty } from '../components/common';
 import { AssetPicker } from '../components/AssetPicker';
 import { confirmDialog } from '../components/dialogs';
 
@@ -172,7 +172,7 @@ function ImagesWorkspace({ projectId }: { projectId: string }) {
       />
       <ProviderNotice capability="image" />
       <div className="flex min-h-0 flex-1 gap-4">
-        <aside className="w-[24rem] shrink-0 overflow-y-auto">
+        <aside className="w-80 shrink-0 overflow-y-auto xl:w-[24rem]">
           <Card title="Gerar imagem">
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
@@ -298,7 +298,7 @@ function ImagesWorkspace({ projectId }: { projectId: string }) {
                         a && (
                           <div key={id} className="group relative h-14 w-14 overflow-hidden rounded-md border border-line">
                             <MediaThumb asset={a} />
-                            <button type="button" aria-label="Remover" className="absolute right-0.5 top-0.5 rounded bg-black/60 opacity-0 group-hover:opacity-100" onClick={() => setRefIds(refIds.filter((x) => x !== id))}>
+                            <button type="button" aria-label="Remover" className="absolute right-0.5 top-0.5 rounded bg-black/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setRefIds(refIds.filter((x) => x !== id))}>
                               <X className="h-3 w-3 text-white" />
                             </button>
                           </div>
@@ -325,21 +325,23 @@ function ImagesWorkspace({ projectId }: { projectId: string }) {
         <section className="flex min-w-0 flex-1 flex-col">
           <div className="mb-3 flex items-center gap-2">
             {(['all', 'generated', 'imported', 'favorite'] as const).map((f) => (
-              <button key={f} type="button" onClick={() => setFilter(f)} className={cx('rounded-full border px-3 py-1 text-xs', filter === f ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted hover:text-fg')}>
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={cx('rounded-full border px-3 py-1 text-xs', filter === f ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted hover:text-fg')}>
                 {{ all: 'Todas', generated: 'Geradas', imported: 'Importadas', favorite: 'Favoritas' }[f]}
               </button>
             ))}
             <span className="ml-auto text-xs text-muted">{visible.length} imagem(ns)</span>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="@container min-h-0 flex-1 overflow-y-auto">
             {loading ? (
               <Spinner />
+            ) : visible.length === 0 && filter !== 'all' ? (
+              <FilteredEmpty onClear={() => setFilter('all')} />
             ) : visible.length === 0 ? (
               <Empty icon={<ImageIcon className="h-8 w-8" />} title="Nenhuma imagem">
                 Gere imagens com o painel ao lado ou importe arquivos do seu computador.
               </Empty>
             ) : (
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-5">
                 {visible.map((a) => (
                   <div key={a.id} className="group relative overflow-hidden rounded-xl border border-line bg-panel">
                     <button type="button" className="block aspect-[3/4] w-full" onClick={() => setDetail(a)} aria-label={`Abrir ${a.title}`}>

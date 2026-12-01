@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Users, Plus, Trash2, Globe2, History, ImagePlus, X, BookMarked } from 'lucide-react';
+import { Users, Plus, Trash2, Globe2, History, ImagePlus, X, BookMarked, Sparkles } from 'lucide-react';
 import type { Character, WorldEntry, WorldEntryKind } from '@shared/types';
 import { WORLD_ENTRY_KINDS } from '@shared/types';
 import { api } from '../lib/api';
 import { useAutosave, useLoad, saveStateLabel } from '../lib/hooks';
 import { reportError } from '../store/app';
 import { Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea, Toggle, cx } from '../components/ui';
-import { MediaThumb, ProjectGate, useAssets } from '../components/common';
+import { FilteredEmpty, MediaThumb, ProjectGate, SideDock, useAssets } from '../components/common';
 import { AssetPicker } from '../components/AssetPicker';
 import { AssistPanel } from '../components/AssistPanel';
 import { VersionsPanel } from '../components/VersionsPanel';
@@ -37,28 +37,36 @@ export function CharactersPage() {
               />
             }
           />
-          {tab === 'characters' ? <CharactersTab projectId={projectId} /> : <WorldTab projectId={projectId} />}
+          {tab === 'characters' ? <CharactersTab key={projectId} projectId={projectId} initialId={params.get('id')} /> : <WorldTab key={projectId} projectId={projectId} initialId={params.get('id')} />}
         </div>
       )}
     </ProjectGate>
   );
 }
 
-function CharactersTab({ projectId }: { projectId: string }) {
+function CharactersTab({ projectId, initialId }: { projectId: string; initialId: string | null }) {
   const { data: chars, setData, loading } = useLoad(() => api<Character[]>('characters.list', { projectId }), [projectId], [] as Character[]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialId);
+  useEffect(() => {
+    if (initialId) setSelected(initialId);
+  }, [initialId]);
   const [newName, setNewName] = useState<string | null>(null);
-  const current = chars.find((c) => c.id === (selected ?? chars[0]?.id)) ?? null;
+  const [busy, setBusy] = useState(false);
+  // Seleção inválida (excluído, de outro projeto) cai no primeiro personagem.
+  const current = chars.find((c) => c.id === selected) ?? chars[0] ?? null;
 
   const create = async () => {
-    if (!newName?.trim()) return;
+    if (!newName?.trim() || busy) return;
+    setBusy(true);
     try {
       const c = await api<Character>('characters.create', { projectId, name: newName.trim() });
-      setData([...chars, c]);
+      setData((xs) => [...xs, c]);
       setSelected(c.id);
       setNewName(null);
     } catch (err) {
       reportError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -71,7 +79,7 @@ function CharactersTab({ projectId }: { projectId: string }) {
         </Empty>
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
-          <div className="w-56 shrink-0 space-y-1 overflow-y-auto">
+          <div className="w-44 shrink-0 space-y-1 overflow-y-auto xl:w-56">
             <Button className="mb-2 w-full justify-center" onClick={() => setNewName('')} icon={<Plus className="h-4 w-4" />}>
               Novo personagem
             </Button>
@@ -92,9 +100,9 @@ function CharactersTab({ projectId }: { projectId: string }) {
               key={current.id}
               character={current}
               projectId={projectId}
-              onSaved={(c) => setData(chars.map((x) => (x.id === c.id ? c : x)))}
+              onSaved={(c) => setData((xs) => xs.map((x) => (x.id === c.id ? c : x)))}
               onDeleted={() => {
-                setData(chars.filter((x) => x.id !== current.id));
+                setData((xs) => xs.filter((x) => x.id !== current.id));
                 setSelected(null);
               }}
             />
@@ -108,7 +116,7 @@ function CharactersTab({ projectId }: { projectId: string }) {
         footer={
           <>
             <Button onClick={() => setNewName(null)}>Cancelar</Button>
-            <Button variant="primary" disabled={!newName?.trim()} onClick={create}>
+            <Button variant="primary" disabled={!newName?.trim()} loading={busy} onClick={create}>
               Criar
             </Button>
           </>
@@ -146,10 +154,10 @@ function CharacterEditor({ character, projectId, onSaved, onDeleted }: { charact
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <Input aria-label="Nome" value={c.name} onChange={(e) => set('name', e.target.value)} className="h-10 max-w-sm text-base font-semibold" />
-          <Input aria-label="Papel" value={c.role} onChange={(e) => set('role', e.target.value)} placeholder="Papel (protagonista, narrador…)" className="max-w-xs" />
+      <div className="@container flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input aria-label="Nome" value={c.name} onChange={(e) => set('name', e.target.value)} maxLength={200} className="h-10 min-w-40 max-w-sm flex-1 text-base font-semibold" />
+          <Input aria-label="Papel" value={c.role} onChange={(e) => set('role', e.target.value)} placeholder="Papel (protagonista, narrador…)" maxLength={500} className="min-w-40 max-w-xs flex-1" />
           <span className="text-xs text-faint">{saveStateLabel(autosave.state)}</span>
           <div className="ml-auto flex gap-2">
             <Tabs value={tab} onChange={setTab} items={[{ id: 'sheet', label: 'Ficha' }, { id: 'versions', label: 'Versões', icon: <History className="h-3.5 w-3.5" /> }]} />
@@ -166,7 +174,7 @@ function CharacterEditor({ character, projectId, onSaved, onDeleted }: { charact
               <Field label="Descrição visual fixa (inglês, curta — usada em todos os prompts de imagem)" hint="Ex.: “man in his 40s, short gray beard, round glasses, brown leather jacket”. Repetir a mesma descrição mantém o personagem consistente.">
                 <Textarea value={c.visualPrompt} onChange={(e) => set('visualPrompt', e.target.value)} rows={2} className="font-mono text-xs" />
               </Field>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 @xl:grid-cols-2">
                 <Field label="Aparência">
                   <Textarea value={c.appearance} onChange={(e) => set('appearance', e.target.value)} rows={4} />
                 </Field>
@@ -197,7 +205,7 @@ function CharacterEditor({ character, projectId, onSaved, onDeleted }: { charact
                       <button
                         type="button"
                         aria-label="Remover referência"
-                        className="absolute right-1 top-1 rounded bg-black/60 p-0.5 opacity-0 group-hover:opacity-100"
+                        className="absolute right-1 top-1 rounded bg-black/60 p-0.5 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                         onClick={() => set('referenceAssetIds', c.referenceAssetIds.filter((x) => x !== a.id))}
                       >
                         <X className="h-3.5 w-3.5 text-white" />
@@ -211,7 +219,7 @@ function CharacterEditor({ character, projectId, onSaved, onDeleted }: { charact
           )}
         </div>
       </div>
-      <aside className="w-80 shrink-0 overflow-y-auto">
+      <SideDock label="Assistente" icon={<Sparkles className="h-3.5 w-3.5" />}>
         <Card title="Assistente">
           <AssistPanel
             compact
@@ -227,7 +235,7 @@ function CharacterEditor({ character, projectId, onSaved, onDeleted }: { charact
           />
           <p className="mt-2 text-[11px] text-faint">“Acrescentar” adiciona o resultado às Notas; copie a descrição visual sugerida para o campo fixo.</p>
         </Card>
-      </aside>
+      </SideDock>
       {pickRefs && (
         <AssetPicker
           assets={images}
@@ -244,30 +252,39 @@ function CharacterEditor({ character, projectId, onSaved, onDeleted }: { charact
   );
 }
 
-function WorldTab({ projectId }: { projectId: string }) {
+function WorldTab({ projectId, initialId }: { projectId: string; initialId: string | null }) {
   const { data: entries, setData, loading } = useLoad(() => api<WorldEntry[]>('world.list', { projectId }), [projectId], [] as WorldEntry[]);
   const [filter, setFilter] = useState<WorldEntryKind | 'all'>('all');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialId);
+  useEffect(() => {
+    if (initialId) setSelected(initialId);
+  }, [initialId]);
   const [creating, setCreating] = useState<{ kind: WorldEntryKind; title: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const visible = entries.filter((e) => filter === 'all' || e.kind === filter);
-  const current = entries.find((e) => e.id === selected) ?? null;
+  // A entrada aberta precisa estar entre as visíveis (o filtro pode escondê-la).
+  const current = visible.find((e) => e.id === selected) ?? null;
 
   const create = async () => {
-    if (!creating?.title.trim()) return;
+    if (!creating?.title.trim() || busy) return;
+    setBusy(true);
     try {
       const e = await api<WorldEntry>('world.create', { projectId, kind: creating.kind, title: creating.title.trim() });
-      setData([...entries, e]);
+      setData((xs) => [...xs, e]);
+      setFilter('all');
       setSelected(e.id);
       setCreating(null);
     } catch (err) {
       reportError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
   if (loading) return <Spinner />;
   return (
     <div className="flex min-h-0 flex-1 gap-4">
-      <div className="w-72 shrink-0 space-y-2 overflow-y-auto">
+      <div className="w-56 shrink-0 space-y-2 overflow-y-auto xl:w-72">
         <Button className="w-full justify-center" onClick={() => setCreating({ kind: 'fact', title: '' })} icon={<Plus className="h-4 w-4" />}>
           Nova entrada
         </Button>
@@ -293,16 +310,17 @@ function WorldTab({ projectId }: { projectId: string }) {
             <div className="text-[11px] text-faint">{KIND_LABEL[e.kind]}</div>
           </button>
         ))}
-        {!visible.length && <p className="px-1 text-xs text-muted">Nenhuma entrada. Registre regras, fatos, locais e a linha do tempo para a IA respeitar.</p>}
+        {!entries.length && <p className="px-1 text-xs text-muted">Nenhuma entrada. Registre regras, fatos, locais e a linha do tempo para a IA respeitar.</p>}
+        {entries.length > 0 && !visible.length && <FilteredEmpty onClear={() => setFilter('all')} />}
       </div>
       <div className="min-w-0 flex-1">
         {current ? (
           <WorldEditor
             key={current.id}
             entry={current}
-            onSaved={(e) => setData(entries.map((x) => (x.id === e.id ? e : x)))}
+            onSaved={(e) => setData((xs) => xs.map((x) => (x.id === e.id ? e : x)))}
             onDeleted={() => {
-              setData(entries.filter((x) => x.id !== current.id));
+              setData((xs) => xs.filter((x) => x.id !== current.id));
               setSelected(null);
             }}
           />
@@ -319,7 +337,7 @@ function WorldTab({ projectId }: { projectId: string }) {
         footer={
           <>
             <Button onClick={() => setCreating(null)}>Cancelar</Button>
-            <Button variant="primary" disabled={!creating?.title.trim()} onClick={create}>
+            <Button variant="primary" disabled={!creating?.title.trim()} loading={busy} onClick={create}>
               Criar
             </Button>
           </>
@@ -337,7 +355,7 @@ function WorldTab({ projectId }: { projectId: string }) {
               </Select>
             </Field>
             <Field label="Título">
-              <Input value={creating.title} onChange={(e) => setCreating({ ...creating, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && create()} />
+              <Input data-autofocus value={creating.title} onChange={(e) => setCreating({ ...creating, title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && create()} maxLength={300} />
             </Field>
           </div>
         )}
@@ -363,8 +381,8 @@ function WorldEditor({ entry, onSaved, onDeleted }: { entry: WorldEntry; onSaved
   };
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Input aria-label="Título" value={e.title} onChange={(x) => setE({ ...e, title: x.target.value })} className="flex-1 font-medium" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Título" value={e.title} onChange={(x) => setE({ ...e, title: x.target.value })} maxLength={300} className="min-w-48 flex-1 font-medium" />
         <Select aria-label="Tipo" value={e.kind} onChange={(x) => setE({ ...e, kind: x.target.value as WorldEntryKind })} className="w-44">
           {WORLD_ENTRY_KINDS.map((k) => (
             <option key={k} value={k}>

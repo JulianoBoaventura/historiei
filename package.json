@@ -21,6 +21,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && node tests/e2e/run-e2e.mjs",
+    "test:ui": "npm run build && node tests/e2e/behavior.mjs && node tests/e2e/layout.mjs",
     "audit:secrets": "node scripts/scan-secrets.mjs",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "dist:dir": "npm run build && electron-builder --dir --publish never",

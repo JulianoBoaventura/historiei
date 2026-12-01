@@ -36,7 +36,8 @@ export function ChatPage() {
     try {
       const list = await api<Conversation[]>('chat.conversations.list', { projectId: scope === 'project' ? (project?.id ?? null) : undefined });
       setConvs(list);
-      if (!activeId && list[0]) setActiveId(list[0].id);
+      // A conversa aberta precisa estar na lista atual (troca de projeto ou de escopo).
+      setActiveId((cur) => (cur && list.some((c) => c.id === cur) ? cur : (list[0]?.id ?? null)));
     } catch (err) {
       reportError(err);
     }
@@ -53,9 +54,26 @@ export function ChatPage() {
     }
     if (params.get('id') !== activeId) setParams({ id: activeId }, { replace: true });
     stick.current = true;
-    api<ChatMessage[]>('chat.messages.list', { conversationId: activeId }).then(setMessages).catch(reportError);
+    let stale = false;
+    setMessages([]);
+    api<ChatMessage[]>('chat.messages.list', { conversationId: activeId })
+      .then((ms) => {
+        // Ignora a resposta se o usuário já trocou de conversa.
+        if (!stale) setMessages(ms);
+      })
+      .catch((err) => !stale && reportError(err, 'Não foi possível carregar as mensagens'));
+    return () => {
+      stale = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId]);
+
+  // Abrir uma conversa pela busca global estando já no chat.
+  useEffect(() => {
+    const id = params.get('id');
+    if (id && id !== activeId) setActiveId(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
 
   useEffect(() => {
     const offDelta = onEvent<{ messageId: string; conversationId: string; delta: string }>('chat:delta', (d) => {
@@ -150,7 +168,7 @@ export function ChatPage() {
   return (
     <div className="-mx-6 -my-5 flex h-[calc(100%+2.5rem)] min-h-0">
       {/* Conversas */}
-      <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-panel">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-panel xl:w-72">
         <div className="space-y-2 border-b border-line p-3">
           <Button variant="primary" className="w-full justify-center" onClick={newConversation} icon={<Plus className="h-4 w-4" />}>
             Nova conversa
@@ -165,8 +183,12 @@ export function ChatPage() {
           {convs.map((c) => (
             <div
               key={c.id}
+              role="button"
+              tabIndex={0}
+              aria-current={c.id === activeId ? 'true' : undefined}
               className={cx('group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm', c.id === activeId ? 'bg-elev text-fg' : 'text-muted hover:bg-panel-2 hover:text-fg')}
               onClick={() => setActiveId(c.id)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), setActiveId(c.id))}
             >
               <MessageSquare className="h-3.5 w-3.5 shrink-0" />
               <div className="min-w-0 flex-1">
@@ -178,7 +200,7 @@ export function ChatPage() {
               <button
                 type="button"
                 aria-label="Excluir conversa"
-                className="opacity-0 transition group-hover:opacity-100"
+                className="opacity-0 transition focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                 onClick={(e) => {
                   e.stopPropagation();
                   void removeConv(c);
@@ -337,7 +359,7 @@ function MessageBubble({
       <div className="group flex justify-end">
         <div className="max-w-[85%]">
           <div className="whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent/15 px-4 py-2.5 text-sm">{m.content}</div>
-          <div className="mt-1 flex justify-end gap-1 opacity-0 transition group-hover:opacity-100">
+          <div className="mt-1 flex justify-end gap-1 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
             <Button size="sm" variant="ghost" onClick={copy} icon={copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}>
               Copiar
             </Button>
@@ -376,7 +398,7 @@ function MessageBubble({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {m.error}
         </div>
       )}
-      <div className="mt-1.5 flex gap-1 opacity-0 transition group-hover:opacity-100">
+      <div className="mt-1.5 flex gap-1 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
         {m.status === 'streaming' ? (
           <Button size="sm" variant="ghost" onClick={onCancel} icon={<Square className="h-3.5 w-3.5" />}>
             Parar

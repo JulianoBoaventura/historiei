@@ -30,3 +30,13 @@ export function readingStats(text: string, wpm = 150): { words: number; seconds:
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   return { words, seconds: Math.round((words / wpm) * 60) };
 }
+
+/** Converte número digitado em pt-BR ("1,5", "1.234,5") ou com ponto ("1.5"). Vazio ou inválido → null. */
+export function parseNumberBr(text: string): number | null {
+  const t = text.trim().replace(/\s/g, '');
+  if (!t) return null;
+  // "1.234,5" → 1234.5 ; "1,5" → 1.5 ; "1.5" → 1.5
+  const normalized = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : null;
+}

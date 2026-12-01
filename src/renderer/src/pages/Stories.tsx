@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
+import type React from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
-  BookOpen, Plus, Trash2, Save, ArrowUp, ArrowDown, Image as ImageIcon, AudioLines, Film, ListOrdered, FileText, History, LayoutList, Clock,
+  Search, Sparkles, BookOpen, Plus, Trash2, Save, ArrowUp, ArrowDown, Image as ImageIcon, AudioLines, Film, ListOrdered, FileText, History, LayoutList, Clock,
 } from 'lucide-react';
 import type { Character, Scene, Story, StylePreset } from '@shared/types';
 import { CAMERA_FX } from '@shared/types';
 import { extractJsonArray, readingStats } from '@shared/text';
 import { api } from '../lib/api';
-import { useAutosave, useLoad, useStyles, saveStateLabel, CAMERA_FX_LABEL } from '../lib/hooks';
+import { useAutosave, useLoad, useStyles, saveStateLabel, CAMERA_FX_LABEL, norm } from '../lib/hooks';
 import { useApp, reportError } from '../store/app';
-import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea, cx } from '../components/ui';
-import { ProjectGate } from '../components/common';
+import { Badge, Button, Card, Empty, Field, Input, Modal, NumberField, PageHeader, Select, Spinner, Tabs, Textarea, cx } from '../components/ui';
+import { ProjectGate, SideDock } from '../components/common';
 import { AssistPanel, type AssistTask } from '../components/AssistPanel';
 import { VersionsPanel } from '../components/VersionsPanel';
 import { confirmDialog } from '../components/dialogs';
@@ -26,7 +27,15 @@ function StoriesWorkspace({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams();
   const { data: stories, setData: setStories, loading, reload } = useLoad(() => api<Story[]>('stories.list', { projectId }), [projectId], [] as Story[]);
   const [newOpen, setNewOpen] = useState(false);
-  const selectedId = params.get('id') ?? stories[0]?.id ?? null;
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | Story['status']>('');
+  // Um ?id= de outro projeto (ou de uma história excluída) não pode abrir no editor.
+  const fromUrl = params.get('id');
+  const selectedId = loading ? null : stories.some((s) => s.id === fromUrl) ? fromUrl : (stories[0]?.id ?? null);
+  const visible = useMemo(() => {
+    const q = norm(query.trim());
+    return stories.filter((s) => (!statusFilter || s.status === statusFilter) && (!q || norm(`${s.title} ${s.logline}`).includes(q)));
+  }, [stories, query, statusFilter]);
 
   const create = async (title: string) => {
     try {
@@ -59,8 +68,29 @@ function StoriesWorkspace({ projectId }: { projectId: string }) {
         </Empty>
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
-          <nav className="w-56 shrink-0 space-y-1 overflow-y-auto" aria-label="Histórias">
-            {stories.map((s) => (
+          <nav className="flex w-44 shrink-0 flex-col gap-1 overflow-y-auto xl:w-56" aria-label="Histórias">
+            {stories.length > 3 && (
+              <div className="mb-1 space-y-1">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" />
+                  <Input aria-label="Buscar história" placeholder="Buscar…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 pl-7 text-xs" />
+                </div>
+                <Select aria-label="Filtrar por status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as '' | Story['status'])} className="h-8 text-xs">
+                  <option value="">Todos os status</option>
+                  {Object.entries(STATUS_LABEL).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+            {visible.length === 0 && (
+              <button type="button" className="rounded-lg px-3 py-2 text-left text-xs text-muted hover:text-fg" onClick={() => { setQuery(''); setStatusFilter(''); }}>
+                Nada encontrado. Limpar filtros
+              </button>
+            )}
+            {visible.map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -77,6 +107,7 @@ function StoriesWorkspace({ projectId }: { projectId: string }) {
               key={selectedId}
               storyId={selectedId}
               projectId={projectId}
+              initialSceneId={params.get('scene')}
               onChanged={(s) => setStories((xs) => xs.map((x) => (x.id === s.id ? s : x)))}
               onDeleted={() => {
                 setParams({});
@@ -91,8 +122,21 @@ function StoriesWorkspace({ projectId }: { projectId: string }) {
   );
 }
 
-function NewStoryModal({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (t: string) => void }) {
+function NewStoryModal({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (t: string) => Promise<void> }) {
   const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) setTitle('');
+  }, [open]);
+  const submit = async () => {
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    try {
+      await onCreate(title.trim());
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Modal
       open={open}
@@ -101,35 +145,38 @@ function NewStoryModal({ open, onClose, onCreate }: { open: boolean; onClose: ()
       footer={
         <>
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" disabled={!title.trim()} onClick={() => onCreate(title.trim())}>
+          <Button variant="primary" disabled={!title.trim()} loading={busy} onClick={submit}>
             Criar
           </Button>
         </>
       }
     >
       <Field label="Título">
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && title.trim() && onCreate(title.trim())} maxLength={300} />
+        <Input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} maxLength={300} />
       </Field>
     </Modal>
   );
 }
 
-function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: string; projectId: string; onChanged: (s: Story) => void; onDeleted: () => void }) {
+function StoryEditor({ storyId, projectId, initialSceneId, onChanged, onDeleted }: { storyId: string; projectId: string; initialSceneId?: string | null; onChanged: (s: Story) => void; onDeleted: () => void }) {
   const toast = useApp((s) => s.toast);
   const nav = useNavigate();
   const [story, setStory] = useState<Story | null>(null);
   const [scenes, setScenes] = useState<Scene[]>([]);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(initialSceneId ? 'scenes' : 'overview');
   const [versionKey, setVersionKey] = useState(0);
   const [versionNote, setVersionNote] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = async () => {
     try {
       const r = await api<{ story: Story; scenes: Scene[] }>('stories.get', { id: storyId });
       setStory(r.story);
       setScenes(r.scenes);
+      setLoadError(null);
     } catch (err) {
-      reportError(err);
+      setLoadError((err as Error).message);
+      reportError(err, 'Não foi possível abrir a história');
     }
   };
   useEffect(() => {
@@ -149,6 +196,14 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
     !!story,
   );
 
+  if (loadError && !story)
+    return (
+      <div className="flex-1">
+        <Empty icon={<BookOpen className="h-8 w-8" />} title="Não foi possível abrir esta história" action={<Button onClick={() => void load()}>Tentar de novo</Button>}>
+          {loadError}
+        </Empty>
+      </div>
+    );
   if (!story) return <Spinner />;
   const set = <K extends keyof Story>(k: K, v: Story[K]) => setStory({ ...story, [k]: v });
 
@@ -202,11 +257,16 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
     return `${base}\n\nSinopse:\n${story.synopsis}`;
   };
 
+  const FIELD_LABEL: Partial<Record<keyof Story, string>> = { logline: 'Logline', synopsis: 'Sinopse', structure: 'Estrutura', script: 'Roteiro' };
   const applyText = (text: string, t: AssistTask, mode: 'replace' | 'append') => {
-    const f = fieldForTask(t) ?? (tab === 'structure' ? 'structure' : tab === 'overview' ? 'synopsis' : 'script');
+    const f = fieldForTask(t) ?? (tab === 'structure' ? 'structure' : tab === 'overview' ? 'synopsis' : tab === 'script' ? 'script' : null);
+    if (!f) {
+      toast({ kind: 'info', title: 'Abra a aba onde o texto deve entrar', detail: 'Visão geral (sinopse), Estrutura ou Roteiro. Você também pode copiar o resultado.' });
+      return;
+    }
     const cur = String(story[f] ?? '');
     set(f, (mode === 'append' && cur ? `${cur}\n\n${text}` : text) as never);
-    toast({ kind: 'info', title: mode === 'append' ? 'Texto acrescentado' : 'Texto substituído', detail: 'A versão anterior continua no histórico.' });
+    toast({ kind: 'info', title: `${FIELD_LABEL[f] ?? 'Texto'}: ${mode === 'append' ? 'texto acrescentado' : 'texto substituído'}`, detail: 'A versão anterior continua no histórico (aba Versões).' });
   };
 
   const createScenes = async (text: string) => {
@@ -235,10 +295,10 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div className="@container flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-48 max-w-md flex-1">
-            <Input aria-label="Título" value={story.title} onChange={(e) => set('title', e.target.value)} className="h-10 text-base font-semibold" />
+          <div className="min-w-40 max-w-md flex-1">
+            <Input aria-label="Título" value={story.title} onChange={(e) => set('title', e.target.value)} maxLength={300} className="h-10 text-base font-semibold" />
           </div>
           <Select aria-label="Status" value={story.status} onChange={(e) => set('status', e.target.value as Story['status'])} className="w-32">
             {Object.entries(STATUS_LABEL).map(([k, v]) => (
@@ -277,24 +337,24 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
           {tab === 'overview' && (
             <div className="space-y-3">
               <Field label="Logline (uma frase)">
-                <Textarea value={story.logline} onChange={(e) => set('logline', e.target.value)} rows={2} />
+                <Textarea value={story.logline} onChange={(e) => set('logline', e.target.value)} rows={2} maxLength={2000} />
               </Field>
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 @xl:grid-cols-3">
                 <Field label="Gênero">
-                  <Input value={story.genre} onChange={(e) => set('genre', e.target.value)} placeholder="Documentário, suspense, comédia…" />
+                  <Input value={story.genre} onChange={(e) => set('genre', e.target.value)} placeholder="Documentário, suspense, comédia…" maxLength={500} />
                 </Field>
                 <Field label="Tom">
-                  <Input value={story.tone} onChange={(e) => set('tone', e.target.value)} placeholder="Misterioso, leve, épico…" />
+                  <Input value={story.tone} onChange={(e) => set('tone', e.target.value)} placeholder="Misterioso, leve, épico…" maxLength={500} />
                 </Field>
                 <Field label="Público">
-                  <Input value={story.audience} onChange={(e) => set('audience', e.target.value)} placeholder="Jovens adultos, infantil…" />
+                  <Input value={story.audience} onChange={(e) => set('audience', e.target.value)} placeholder="Jovens adultos, infantil…" maxLength={500} />
                 </Field>
               </div>
               <Field label="Temas">
-                <Input value={story.themes} onChange={(e) => set('themes', e.target.value)} />
+                <Input value={story.themes} onChange={(e) => set('themes', e.target.value)} maxLength={5000} />
               </Field>
               <Field label="Sinopse">
-                <Textarea value={story.synopsis} onChange={(e) => set('synopsis', e.target.value)} rows={10} />
+                <Textarea value={story.synopsis} onChange={(e) => set('synopsis', e.target.value)} rows={10} maxLength={50000} />
               </Field>
             </div>
           )}
@@ -317,8 +377,18 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
               <Textarea aria-label="Roteiro" value={story.script} onChange={(e) => set('script', e.target.value)} rows={26} className="text-[15px] leading-7" />
             </div>
           )}
-          {tab === 'scenes' && <ScenesTab storyId={story.id} projectId={projectId} scenes={scenes} setScenes={setScenes} />}
-          {tab === 'versions' && <VersionsPanel entityType="story" entityId={story.id} refreshKey={versionKey} onRestored={load} />}
+          {tab === 'scenes' && <ScenesTab storyId={story.id} projectId={projectId} scenes={scenes} setScenes={setScenes} initialSceneId={initialSceneId} />}
+          {tab === 'versions' && (
+            <VersionsPanel
+              entityType="story"
+              entityId={story.id}
+              refreshKey={versionKey}
+              onRestored={async () => {
+                autosave.reset();
+                await load();
+              }}
+            />
+          )}
         </div>
       </div>
       <Modal
@@ -338,7 +408,7 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
           <Input value={versionNote ?? ''} onChange={(e) => setVersionNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveVersion(versionNote ?? '')} maxLength={300} />
         </Field>
       </Modal>
-      <aside className="w-80 shrink-0 overflow-y-auto">
+      <SideDock label="Assistente de escrita" icon={<Sparkles className="h-3.5 w-3.5" />}>
         <Card title="Assistente de escrita">
           <AssistPanel
             compact
@@ -353,13 +423,17 @@ function StoryEditor({ storyId, projectId, onChanged, onDeleted }: { storyId: st
           />
           <p className="mt-3 text-[11px] text-faint">O resultado só é aplicado quando você escolhe. Personagens e fatos canônicos do projeto são enviados como contexto.</p>
         </Card>
-      </aside>
+      </SideDock>
     </div>
   );
 }
 
-function ScenesTab({ storyId, projectId, scenes, setScenes }: { storyId: string; projectId: string; scenes: Scene[]; setScenes: (s: Scene[]) => void }) {
-  const [selected, setSelected] = useState<string | null>(scenes[0]?.id ?? null);
+function ScenesTab({ storyId, projectId, scenes, setScenes, initialSceneId }: { storyId: string; projectId: string; scenes: Scene[]; setScenes: React.Dispatch<React.SetStateAction<Scene[]>>; initialSceneId?: string | null }) {
+  const [selected, setSelected] = useState<string | null>(scenes.some((s) => s.id === initialSceneId) ? initialSceneId! : (scenes[0]?.id ?? null));
+  // Se a cena selecionada sumiu (excluída, ou cenas recriadas pela IA), seleciona a primeira.
+  useEffect(() => {
+    if (!scenes.some((s) => s.id === selected)) setSelected(scenes[0]?.id ?? null);
+  }, [scenes, selected]);
   const { data: styles } = useStyles();
   const { data: characters } = useLoad(() => api<Character[]>('characters.list', { projectId }), [projectId], [] as Character[]);
   const current = scenes.find((s) => s.id === selected) ?? null;
@@ -367,7 +441,7 @@ function ScenesTab({ storyId, projectId, scenes, setScenes }: { storyId: string;
   const add = async () => {
     try {
       const s = await api<Scene>('scenes.create', { storyId, title: `Cena ${scenes.length + 1}` });
-      setScenes([...scenes, s]);
+      setScenes((xs) => [...xs, s]);
       setSelected(s.id);
     } catch (err) {
       reportError(err);
@@ -388,9 +462,7 @@ function ScenesTab({ storyId, projectId, scenes, setScenes }: { storyId: string;
     if (!(await confirmDialog({ title: 'Excluir cena', message: `Excluir "${s.title}"?`, danger: true, confirmLabel: 'Excluir' }))) return;
     try {
       await api('scenes.delete', { id: s.id });
-      const rest = scenes.filter((x) => x.id !== s.id);
-      setScenes(rest);
-      setSelected(rest[0]?.id ?? null);
+      setScenes((xs) => xs.filter((x) => x.id !== s.id));
     } catch (err) {
       reportError(err);
     }
@@ -398,23 +470,23 @@ function ScenesTab({ storyId, projectId, scenes, setScenes }: { storyId: string;
   const totalMs = scenes.reduce((a, s) => a + (s.durationMs ?? 0), 0);
 
   return (
-    <div className="flex gap-4">
-      <div className="w-60 shrink-0 space-y-2">
+    <div className="flex flex-col gap-4 @3xl:flex-row">
+      <div className="space-y-2 @3xl:w-60 @3xl:shrink-0">
         <Button className="w-full justify-center" onClick={add} icon={<Plus className="h-4 w-4" />}>
           Adicionar cena
         </Button>
         {totalMs > 0 && <div className="text-xs text-muted">Duração planejada: {Math.round(totalMs / 1000)} s</div>}
-        <ol className="space-y-1">
+        <ol className="max-h-48 space-y-1 overflow-y-auto @3xl:max-h-none">
           {scenes.map((s, i) => (
             <li key={s.id} className={cx('group flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm', s.id === selected ? 'bg-elev' : 'hover:bg-panel-2')}>
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelected(s.id)}>
                 <span className="mr-1.5 font-mono text-xs text-faint">{i + 1}.</span>
                 <span className="truncate">{s.title || 'Sem título'}</span>
               </button>
-              <button type="button" aria-label="Mover para cima" className="opacity-0 group-hover:opacity-100" onClick={() => move(i, -1)}>
+              <button type="button" aria-label={`Mover "${s.title}" para cima`} disabled={i === 0} className="opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 disabled:invisible" onClick={() => move(i, -1)}>
                 <ArrowUp className="h-3.5 w-3.5 text-faint hover:text-fg" />
               </button>
-              <button type="button" aria-label="Mover para baixo" className="opacity-0 group-hover:opacity-100" onClick={() => move(i, 1)}>
+              <button type="button" aria-label={`Mover "${s.title}" para baixo`} disabled={i === scenes.length - 1} className="opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 disabled:invisible" onClick={() => move(i, 1)}>
                 <ArrowDown className="h-3.5 w-3.5 text-faint hover:text-fg" />
               </button>
             </li>
@@ -429,7 +501,7 @@ function ScenesTab({ storyId, projectId, scenes, setScenes }: { storyId: string;
             scene={current}
             styles={styles}
             characters={characters}
-            onSaved={(s) => setScenes(scenes.map((x) => (x.id === s.id ? s : x)))}
+            onSaved={(s) => setScenes((xs) => xs.map((x) => (x.id === s.id ? s : x)))}
             onDelete={() => remove(current)}
           />
         ) : (
@@ -452,8 +524,8 @@ function SceneEditor({ scene, styles, characters, onSaved, onDelete }: { scene: 
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Input aria-label="Título da cena" value={s.title} onChange={(e) => set('title', e.target.value)} className="flex-1 font-medium" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Título da cena" value={s.title} onChange={(e) => set('title', e.target.value)} maxLength={300} className="min-w-48 flex-1 font-medium" />
         <span className="text-xs text-faint">{saveStateLabel(autosave.state)}</span>
         <Button
           size="sm"
@@ -477,7 +549,7 @@ function SceneEditor({ scene, styles, characters, onSaved, onDelete }: { scene: 
       <Field label="Descrição visual (o que aparece na tela)">
         <Textarea value={s.visualDescription} onChange={(e) => set('visualDescription', e.target.value)} rows={2} />
       </Field>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 @2xl:grid-cols-2">
         <Field label="Prompt de imagem (inglês: cena primeiro, personagem curto no fim)">
           <Textarea value={s.imagePrompt} onChange={(e) => set('imagePrompt', e.target.value)} rows={4} className="font-mono text-xs" />
         </Field>
@@ -485,7 +557,7 @@ function SceneEditor({ scene, styles, characters, onSaved, onDelete }: { scene: 
           <Textarea value={s.negativePrompt} onChange={(e) => set('negativePrompt', e.target.value)} rows={4} className="font-mono text-xs" />
         </Field>
       </div>
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
         <Field label="Movimento de câmera">
           <Select value={s.cameraFx} onChange={(e) => set('cameraFx', e.target.value as Scene['cameraFx'])}>
             {CAMERA_FX.map((f) => (
@@ -506,10 +578,10 @@ function SceneEditor({ scene, styles, characters, onSaved, onDelete }: { scene: 
           </Select>
         </Field>
         <Field label="Duração (s)">
-          <Input type="number" min={0} step={0.5} value={s.durationMs != null ? s.durationMs / 1000 : ''} onChange={(e) => set('durationMs', e.target.value === '' ? null : Math.round(Number(e.target.value) * 1000))} />
+          <NumberField value={s.durationMs != null ? s.durationMs / 1000 : null} min={0} max={3600} decimals={1} allowEmpty placeholder="auto" onCommit={(v) => set('durationMs', v == null ? null : Math.round(v * 1000))} />
         </Field>
         <Field label="Seed (opcional)">
-          <Input type="number" min={0} value={s.seed ?? ''} onChange={(e) => set('seed', e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))))} />
+          <NumberField value={s.seed} min={0} max={4294967295} allowEmpty placeholder="aleatória" onCommit={(v) => set('seed', v)} />
         </Field>
       </div>
       {characters.length > 0 && (

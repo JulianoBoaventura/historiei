@@ -82,6 +82,7 @@ export function deleteStory(id: string): void {
   const s = getStory(id);
   tx(() => {
     for (const sc of listScenes(id)) deleteVersionsOf('scene', sc.id);
+    deleteVersionsOf('story', id);
     run('DELETE FROM stories WHERE id = ?', id);
   });
   log({ level: 'warn', category: 'story', action: 'story.delete', source: 'user', status: 'ok', projectId: s.projectId, message: `História excluída: ${s.title}` });
@@ -147,12 +148,13 @@ export function deleteScene(id: string): void {
 }
 
 export function reorderScenes(storyId: string, orderedIds: string[]): Scene[] {
-  const existing = new Set(listScenes(storyId).map((s) => s.id));
+  const current = listScenes(storyId).map((s) => s.id);
+  const existing = new Set(current);
+  // Lista parcial ou com ids repetidos: as cenas não citadas mantêm a ordem relativa, depois das citadas.
+  const seen = new Set<string>();
+  const order = [...orderedIds.filter((sid) => existing.has(sid) && !seen.has(sid) && seen.add(sid)), ...current.filter((sid) => !seen.has(sid))];
   tx(() => {
-    let pos = 0;
-    for (const sid of orderedIds) {
-      if (existing.has(sid)) run('UPDATE scenes SET position = ? WHERE id = ?', pos++, sid);
-    }
+    order.forEach((sid, pos) => run('UPDATE scenes SET position = ? WHERE id = ?', pos, sid));
   });
   return listScenes(storyId);
 }

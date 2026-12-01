@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FolderPlus, ImageOff, Music, Film, FileText, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { FolderPlus, ImageOff, Music, Film, FileText, RefreshCw, X } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import type { Asset, Job, ModelInfo } from '@shared/types';
 import { api, mediaUrl } from '../lib/api';
@@ -89,7 +89,9 @@ export function ChatModelPicker({
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const configured = providers.find((p) => p.id === providerId)?.configured ?? false;
+  const seq = useRef(0);
   const load = async (refresh = false) => {
+    const mine = ++seq.current;
     if (!configured) {
       setModels([]);
       return;
@@ -97,12 +99,14 @@ export function ChatModelPicker({
     setLoading(true);
     try {
       const list = await api<ModelInfo[]>('ai.models', { providerId, refresh });
+      // Ignora respostas de um provedor que já foi trocado.
+      if (mine !== seq.current) return;
       setModels(list);
       if (!model && list[0]) onChange(providerId, list[0].id);
     } catch (err) {
-      reportError(err, 'Não foi possível carregar os modelos');
+      if (mine === seq.current) reportError(err, 'Não foi possível carregar os modelos');
     } finally {
-      setLoading(false);
+      if (mine === seq.current) setLoading(false);
     }
   };
   useEffect(() => {
@@ -138,15 +142,23 @@ export function ChatModelPicker({
 export function useAssets(projectId: string | null, kind?: Asset['kind']) {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
+  const seq = useRef(0);
   const reload = async () => {
-    if (!projectId) return;
+    const my = ++seq.current;
+    if (!projectId) {
+      setAssets([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      setAssets(await api<Asset[]>('assets.list', { projectId, kind }));
+      const list = await api<Asset[]>('assets.list', { projectId, kind });
+      // Ignora respostas antigas (ex.: troca rápida de projeto).
+      if (my === seq.current) setAssets(list);
     } catch (err) {
-      reportError(err);
+      if (my === seq.current) reportError(err, 'Não foi possível carregar as mídias');
     } finally {
-      setLoading(false);
+      if (my === seq.current) setLoading(false);
     }
   };
   useEffect(() => {
@@ -154,6 +166,67 @@ export function useAssets(projectId: string | null, kind?: Asset['kind']) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, kind]);
   return { assets, loading, reload, setAssets };
+}
+
+/** Largura a partir da qual os painéis laterais (assistente, propriedades) ficam fixos ao lado. */
+export const DOCK_BREAKPOINT = 1360;
+
+/**
+ * Painel lateral que fica ao lado do conteúdo em janelas largas e vira uma gaveta
+ * (aberta por uma aba na borda direita) em janelas menores, para o editor não ficar espremido.
+ */
+export function SideDock({ label, icon, children, width = 'w-80' }: { label: string; icon?: ReactNode; children: ReactNode; width?: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`Abrir ${label}`}
+        aria-expanded={open}
+        className="fixed right-0 top-1/2 z-30 flex -translate-y-1/2 items-center gap-1.5 rounded-l-lg border border-r-0 border-line bg-panel px-1.5 py-3 text-xs font-medium text-muted shadow-lg [writing-mode:vertical-rl] hover:text-fg min-[1360px]:hidden"
+      >
+        {icon}
+        {label}
+      </button>
+      {open && <div className="fixed inset-0 z-40 bg-black/50 min-[1360px]:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
+      <aside
+        aria-label={label}
+        className={cx(
+          'shrink-0 overflow-y-auto',
+          width,
+          'max-[1359px]:fixed max-[1359px]:inset-y-0 max-[1359px]:right-0 max-[1359px]:z-50 max-[1359px]:w-[24rem] max-[1359px]:max-w-[90vw] max-[1359px]:border-l max-[1359px]:border-line max-[1359px]:bg-bg max-[1359px]:p-4 max-[1359px]:shadow-2xl',
+          !open && 'max-[1359px]:hidden',
+        )}
+      >
+        <div className="mb-2 flex items-center justify-between min-[1360px]:hidden">
+          <span className="text-sm font-semibold">{label}</span>
+          <Button variant="ghost" size="icon" aria-label={`Fechar ${label}`} onClick={() => setOpen(false)}>
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+        {children}
+      </aside>
+    </>
+  );
+}
+
+/** Lista vazia por causa de filtros: diz isso e oferece limpar. */
+export function FilteredEmpty({ onClear }: { onClear: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
+      Nenhum resultado para os filtros atuais.
+      <Button size="sm" variant="outline" onClick={onClear}>
+        Limpar filtros
+      </Button>
+    </div>
+  );
 }
 
 export function ProviderNotice({ capability }: { capability: 'chat' | 'image' | 'tts' | 'stt' | 'publish' }) {

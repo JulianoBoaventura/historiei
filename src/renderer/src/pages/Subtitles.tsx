@@ -27,7 +27,7 @@ const parseTime = (s: string): number | null => {
 };
 
 export function SubtitlesPage() {
-  return <ProjectGate>{(projectId) => <SubtitlesWorkspace projectId={projectId} />}</ProjectGate>;
+  return <ProjectGate>{(projectId) => <SubtitlesWorkspace key={projectId} projectId={projectId} />}</ProjectGate>;
 }
 
 function SubtitlesWorkspace({ projectId }: { projectId: string }) {
@@ -37,7 +37,8 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
   const { data: styles } = useStyles();
   const { assets: subs, loading, reload } = useAssets(projectId, 'subtitle');
   const { assets: audios } = useAssets(projectId, 'audio');
-  const selectedId = params.get('id') ?? subs[0]?.id ?? null;
+  const fromUrl = params.get('id');
+  const selectedId = subs.some((s) => s.id === fromUrl) ? fromUrl : (subs[0]?.id ?? null);
   const selected = subs.find((s) => s.id === selectedId) ?? null;
   const [doc, setDoc] = useState<SubtitleDoc | null>(null);
   const [cues, setCues] = useState<Cue[]>([]);
@@ -70,12 +71,21 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
     setCues((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
     setDirty(true);
   };
-  const save = async () => {
-    if (!selectedId) return;
+  /** Troca de legenda sem perder edições: pergunta antes de descartar. */
+  const choose = async (id: string) => {
+    if (id === selectedId) return;
+    if (dirty) {
+      const ok = await confirmDialog({ title: 'Alterações não salvas', message: 'Esta legenda tem alterações não salvas. Descartar e abrir a outra?', confirmLabel: 'Descartar', danger: true });
+      if (!ok) return;
+    }
+    setParams({ id });
+  };
+  const save = async (): Promise<boolean> => {
+    if (!selectedId) return false;
     const bad = cues.findIndex((c) => c.end <= c.start);
     if (bad >= 0) {
       toast({ kind: 'error', title: `Legenda ${bad + 1}: o fim precisa ser depois do início` });
-      return;
+      return false;
     }
     setSaving(true);
     try {
@@ -84,8 +94,10 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
       setCues(sorted);
       setDirty(false);
       toast({ kind: 'success', title: 'Legendas salvas', detail: 'A versão anterior ficou no histórico.' });
+      return true;
     } catch (err) {
       reportError(err);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -118,7 +130,7 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
   };
   const exportAs = async (format: 'srt' | 'vtt' | 'txt') => {
     if (!selectedId) return;
-    if (dirty) await save();
+    if (dirty && !(await save())) return;
     try {
       const r = await api<{ saved: string | null }>('subtitles.export', { assetId: selectedId, format });
       if (r.saved) toast({ kind: 'success', title: 'Legenda exportada', detail: r.saved });
@@ -173,9 +185,9 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
         </Empty>
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
-          <nav className="w-56 shrink-0 space-y-1 overflow-y-auto">
+          <nav className="w-44 shrink-0 space-y-1 overflow-y-auto xl:w-56" aria-label="Legendas">
             {subs.map((s) => (
-              <button key={s.id} type="button" onClick={() => setParams({ id: s.id })} className={cx('w-full rounded-lg px-3 py-2 text-left text-sm', s.id === selectedId ? 'bg-elev' : 'text-muted hover:bg-panel-2 hover:text-fg')}>
+              <button key={s.id} type="button" onClick={() => void choose(s.id)} className={cx('w-full rounded-lg px-3 py-2 text-left text-sm', s.id === selectedId ? 'bg-elev' : 'text-muted hover:bg-panel-2 hover:text-fg')}>
                 <div className="truncate">{s.title}</div>
               </button>
             ))}
@@ -212,8 +224,8 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
                     <Button size="sm" variant="danger" aria-label="Excluir legenda" onClick={remove} icon={<Trash2 className="h-3.5 w-3.5" />} />
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Select aria-label="Áudio de referência" value={audioId} onChange={(e) => setAudioId(e.target.value)} className="w-64">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select aria-label="Áudio de referência" value={audioId} onChange={(e) => setAudioId(e.target.value)} className="w-56 shrink-0">
                     <option value="">Sem áudio de referência</option>
                     {audios.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -221,16 +233,16 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
                       </option>
                     ))}
                   </Select>
-                  {audioId && <audio ref={audioRef} controls src={mediaUrl(audioId)} className="h-9 flex-1" onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />}
+                   {audioId && <audio ref={audioRef} controls src={mediaUrl(audioId)} className="h-9 min-w-60 flex-1" onTimeUpdate={(e) => setTime(e.currentTarget.currentTime * 1000)} />}
                 </div>
                 <div className="flex min-h-0 flex-1 gap-4">
-                  <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-line">
-                    <table className="w-full text-sm">
+                  <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-xl border border-line">
+                    <table className="w-full min-w-[36rem] text-sm">
                       <thead className="sticky top-0 bg-panel text-xs text-muted">
                         <tr>
                           <th className="w-10 px-2 py-2 text-left">#</th>
-                          <th className="w-32 px-2 py-2 text-left">Início</th>
-                          <th className="w-32 px-2 py-2 text-left">Fim</th>
+                          <th className="w-28 px-2 py-2 text-left">Início</th>
+                          <th className="w-28 px-2 py-2 text-left">Fim</th>
                           <th className="px-2 py-2 text-left">Texto (use *palavra* para destacar)</th>
                           <th className="w-24" />
                         </tr>
@@ -250,7 +262,7 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
                               <TimeInput value={c.end} onChange={(v) => edit(i, { end: v })} invalid={c.end <= c.start} />
                             </td>
                             <td className="px-1 py-1">
-                              <Input value={c.text} onChange={(e) => edit(i, { text: e.target.value })} className="h-8" />
+                              <Input aria-label={`Texto da legenda ${i + 1}`} value={c.text} onChange={(e) => edit(i, { text: e.target.value })} className="h-8 min-w-40" />
                             </td>
                             <td className="px-1 py-1">
                               <div className="flex justify-end gap-0.5">
@@ -271,7 +283,7 @@ function SubtitlesWorkspace({ projectId }: { projectId: string }) {
                     </table>
                   </div>
                   {projectStyle && (
-                    <Card title="Prévia" className="w-56 shrink-0 self-start">
+                    <Card title="Prévia" className="hidden w-56 shrink-0 self-start xl:block">
                       <CaptionPreview style={projectStyle.data.textStyle} text={cues[activeIdx >= 0 ? activeIdx : 0]?.text ?? ''} />
                       <p className="mt-2 text-[11px] text-faint">Estilo: {projectStyle.name}. Ajuste em Estilos ou no Editor.</p>
                     </Card>
@@ -299,7 +311,8 @@ function TimeInput({ value, onChange, invalid }: { value: number; onChange: (v: 
         if (v == null) setText(msToSrtTime(value).replace(/^00:/, ''));
         else onChange(v);
       }}
-      className={cx('h-8 font-mono text-xs', invalid && 'border-err')}
+      inputMode="decimal"
+      className={cx('h-8 min-w-24 font-mono text-xs', invalid && 'border-err')}
       aria-label="Tempo"
     />
   );

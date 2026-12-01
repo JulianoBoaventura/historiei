@@ -8,3 +8,5 @@
 6. **Repositório público.** O código está em https://github.com/JulianoBoaventura/historiei (público, por decisão do usuário em 01/12/2026). As releases ficam visíveis para qualquer pessoa e o electron-updater lê sem token. Se o repositório voltar a ser privado, a atualização automática dos usuários para de funcionar (ver docs/BUILD_E_RELEASE.md).
 7. **Idiomas.** Só pt-BR traduzido.
 8. **Preços de API.** A tabela de custos vem vazia de propósito: os valores mudam e dependem do plano; informe-os em Configurações → Custos para que as estimativas apareçam.
+9. **Mensagens de validação.** Alguns erros de validação de entrada (zod) ainda aparecem em inglês.
+10. **Seletor de mídia.** Ao atingir o máximo de itens, o seletor não explica por que não aceita mais.

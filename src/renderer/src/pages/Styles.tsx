@@ -1,3 +1,5 @@
+import { FilteredEmpty } from '../components/common';
+import { useShallow } from 'zustand/react/shallow';
 import { useMemo, useState } from 'react';
 import { Palette, Copy, Trash2, Download, Upload, Lock, Save, CheckCircle2, Plus } from 'lucide-react';
 import type { Project, StyleCategory, StylePreset, StylePresetData } from '@shared/types';
@@ -14,7 +16,7 @@ type Draft = { id?: string; name: string; category: StyleCategory; description: 
 export function StylesPage() {
   const { data: styles, loading, reload } = useStyles();
   const project = useCurrentProject();
-  const { refreshProjects, toast } = useApp();
+  const { refreshProjects, toast } = useApp(useShallow((s) => ({ refreshProjects: s.refreshProjects, toast: s.toast })));
   const [filter, setFilter] = useState<StyleCategory | 'all'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -124,13 +126,18 @@ export function StylesPage() {
       />
       <div className="mb-3 flex flex-wrap gap-1.5">
         {(['all', ...STYLE_CATEGORIES] as const).map((c) => (
-          <button key={c} type="button" onClick={() => setFilter(c)} className={cx('rounded-full border px-3 py-1 text-xs', filter === c ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted hover:text-fg')}>
+          <button key={c} type="button" aria-pressed={filter === c} onClick={() => setFilter(c)} className={cx('rounded-full border px-3 py-1 text-xs', filter === c ? 'border-accent bg-accent-soft text-accent' : 'border-line text-muted hover:text-fg')}>
             {c === 'all' ? 'Todos' : STYLE_CATEGORY_LABEL[c]}
           </button>
         ))}
       </div>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="grid min-w-0 flex-1 auto-rows-min grid-cols-1 gap-3 overflow-y-auto pr-1 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid min-w-0 flex-1 auto-rows-min grid-cols-1 gap-3 overflow-y-auto pr-1 min-[1180px]:grid-cols-2 2xl:grid-cols-3">
+          {visible.length === 0 && (
+            <div className="col-span-full">
+              <FilteredEmpty onClear={() => setFilter('all')} />
+            </div>
+          )}
           {visible.map((s) => (
             <button
               key={s.id}
@@ -152,7 +159,7 @@ export function StylesPage() {
           ))}
         </div>
         {draft && (
-          <aside className="w-[26rem] shrink-0 overflow-y-auto">
+          <aside className="w-80 shrink-0 overflow-y-auto xl:w-[26rem]">
             <Card
               title={draft.id ? (readOnly ? 'Estilo de fábrica' : 'Editar estilo') : 'Novo estilo'}
               actions={

@@ -5,6 +5,7 @@ import type { IpcChannel, IpcParsed } from '@shared/ipc';
 import { AppError } from '../core/errors';
 import { getPaths } from '../core/paths';
 import { log } from '../core/logger';
+import { tx } from '../db/database';
 import { cancelJob, listJobs, setJobConcurrency } from '../core/jobs';
 import * as settings from '../services/settings';
 import * as creds from '../services/credentials';
@@ -156,7 +157,7 @@ export const handlers: Handlers = {
   'scenes.list': ({ storyId }) => narrative.listScenes(storyId),
   'scenes.create': ({ storyId, title }) => narrative.createScene(storyId, title),
   'scenes.bulkCreate': ({ storyId, scenes }) => {
-    const created = scenes.map((s) => narrative.createScene(storyId, s.title, s));
+    const created = tx(() => scenes.map((s) => narrative.createScene(storyId, s.title, s)));
     log({ category: 'story', action: 'scenes.bulkCreate', source: 'user', status: 'ok', message: `${created.length} cena(s) criada(s) a partir do assistente.` });
     return narrative.listScenes(storyId);
   },

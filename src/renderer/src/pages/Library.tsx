@@ -4,11 +4,12 @@ import { FolderKanban, Plus, Copy, Archive, ArchiveRestore, Trash2, Pencil, Fold
 import type { Asset, AspectRatio, Project } from '@shared/types';
 import { ASPECT_RATIOS } from '@shared/types';
 import { api, formatBytes, formatDate, formatMs, relativeTime } from '../lib/api';
-import { useLoad, useStyles } from '../lib/hooks';
+import { useLoad, useStyles, norm, useDebounced } from '../lib/hooks';
 import { useApp, reportError } from '../store/app';
 import { Badge, Button, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea, cx } from '../components/ui';
-import { MediaThumb, ProjectGate } from '../components/common';
+import { MediaThumb, ProjectGate, FilteredEmpty } from '../components/common';
 import { confirmDialog } from '../components/dialogs';
+import { useShallow } from 'zustand/react/shallow';
 
 export function LibraryPage() {
   const [params, setParams] = useSearchParams();
@@ -29,7 +30,7 @@ export function LibraryPage() {
 type Form = { id?: string; name: string; description: string; tags: string; aspectRatio: AspectRatio; styleId: string };
 
 function ProjectsTab({ openNew, clearNew }: { openNew: boolean; clearNew: () => void }) {
-  const { refreshProjects, setCurrentProject, currentProjectId, toast } = useApp();
+  const { refreshProjects, setCurrentProject, currentProjectId, toast } = useApp(useShallow((s) => ({ refreshProjects: s.refreshProjects, setCurrentProject: s.setCurrentProject, currentProjectId: s.currentProjectId, toast: s.toast })));
   const nav = useNavigate();
   const [showArchived, setShowArchived] = useState(false);
   const { data: projects, loading, reload } = useLoad(() => api<Project[]>('projects.list', { includeArchived: showArchived }), [showArchived], [] as Project[]);
@@ -83,14 +84,15 @@ function ProjectsTab({ openNew, clearNew }: { openNew: boolean; clearNew: () => 
     if (ok) await act(() => api('projects.delete', { id: p.id, confirmName: p.name }), 'Projeto excluído');
   };
 
-  const visible = projects.filter((p) => !q || `${p.name} ${p.description} ${p.tags.join(' ')}`.toLowerCase().includes(q.toLowerCase()));
+  const nq = norm(q.trim());
+  const visible = projects.filter((p) => !nq || norm(`${p.name} ${p.description} ${p.tags.join(' ')}`).includes(nq));
 
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-72">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-faint" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar projetos…" className="pl-8" />
+          <Input aria-label="Buscar projetos" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar projetos…" className="pl-8" />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
           <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Mostrar arquivados
@@ -101,8 +103,10 @@ function ProjectsTab({ openNew, clearNew }: { openNew: boolean; clearNew: () => 
       </div>
       {loading ? (
         <Spinner />
+      ) : visible.length === 0 && q.trim() ? (
+        <FilteredEmpty onClear={() => setQ('')} />
       ) : visible.length === 0 ? (
-        <Empty icon={<FolderKanban className="h-8 w-8" />} title="Nenhum projeto" />
+        <Empty icon={<FolderKanban className="h-8 w-8" />} title="Nenhum projeto" action={<Button variant="primary" onClick={() => setForm({ name: '', description: '', tags: '', aspectRatio: '9:16', styleId: '' })}>Criar projeto</Button>} />
       ) : (
         <div className="grid gap-3 overflow-y-auto md:grid-cols-2 xl:grid-cols-3">
           {visible.map((p) => (
@@ -214,14 +218,16 @@ function MediaTab({ projectId }: { projectId: string }) {
   const toast = useApp((s) => s.toast);
   const [kind, setKind] = useState<Asset['kind'] | ''>('');
   const [search, setSearch] = useState('');
-  const { data: assets, setData, loading, reload } = useLoad(() => api<Asset[]>('assets.list', { projectId, kind: kind || undefined, search: search || undefined }), [projectId, kind, search], [] as Asset[]);
+  const debounced = useDebounced(search.trim(), 250);
+  const { data: assets, setData, loading, reload } = useLoad(() => api<Asset[]>('assets.list', { projectId, kind: kind || undefined, search: debounced || undefined }), [projectId, kind, debounced], [] as Asset[]);
+  const filtered = !!kind || !!debounced;
   const total = assets.reduce((s, a) => s + a.sizeBytes, 0);
 
   const remove = async (a: Asset) => {
     if (!(await confirmDialog({ title: 'Excluir arquivo', message: `Excluir "${a.title}" do projeto e do disco? Arquivos usados em composições não podem ser excluídos.`, danger: true, confirmLabel: 'Excluir' }))) return;
     try {
       await api('assets.delete', { id: a.id });
-      setData(assets.filter((x) => x.id !== a.id));
+      setData((xs) => xs.filter((x) => x.id !== a.id));
     } catch (err) {
       reportError(err);
     }
@@ -229,7 +235,7 @@ function MediaTab({ projectId }: { projectId: string }) {
   const toggleFav = async (a: Asset) => {
     try {
       const u = await api<Asset>('assets.update', { id: a.id, patch: { favorite: !a.favorite } });
-      setData(assets.map((x) => (x.id === u.id ? u : x)));
+      setData((xs) => xs.map((x) => (x.id === u.id ? u : x)));
     } catch (err) {
       reportError(err);
     }
@@ -240,7 +246,7 @@ function MediaTab({ projectId }: { projectId: string }) {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-64">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-faint" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por título…" className="pl-8" />
+          <Input aria-label="Buscar mídias" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por título ou tag…" className="pl-8" />
         </div>
         <Select aria-label="Tipo" value={kind} onChange={(e) => setKind(e.target.value as Asset['kind'] | '')} className="w-40">
           <option value="">Todos os tipos</option>
@@ -248,6 +254,8 @@ function MediaTab({ projectId }: { projectId: string }) {
           <option value="video">Vídeos</option>
           <option value="audio">Áudios</option>
           <option value="subtitle">Legendas</option>
+          <option value="document">Documentos</option>
+          <option value="other">Outros</option>
         </Select>
         <span className="text-xs text-muted">
           {assets.length} arquivo(s) · {formatBytes(total)}
@@ -256,8 +264,9 @@ function MediaTab({ projectId }: { projectId: string }) {
           className="ml-auto"
           onClick={async () => {
             try {
-              const r = await api<{ imported: Asset[] }>('assets.import', { projectId, kind: 'media' });
+              const r = await api<{ imported: Asset[]; skipped: Array<{ file: string; reason: string }> }>('assets.import', { projectId, kind: 'media' });
               if (r.imported.length) toast({ kind: 'success', title: `${r.imported.length} arquivo(s) importado(s)` });
+              if (r.skipped.length) toast({ kind: 'warn', title: `${r.skipped.length} arquivo(s) ignorado(s)`, detail: r.skipped.map((s) => `${s.file}: ${s.reason}`).join('\n') });
               void reload();
             } catch (err) {
               reportError(err);
@@ -268,8 +277,15 @@ function MediaTab({ projectId }: { projectId: string }) {
           Importar
         </Button>
       </div>
-      {loading ? (
+      {loading && !assets.length ? (
         <Spinner />
+      ) : assets.length === 0 && filtered ? (
+        <FilteredEmpty
+          onClear={() => {
+            setSearch('');
+            setKind('');
+          }}
+        />
       ) : assets.length === 0 ? (
         <Empty title="Nenhum arquivo" />
       ) : (
