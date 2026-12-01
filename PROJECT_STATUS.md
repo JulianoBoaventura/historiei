@@ -8,8 +8,10 @@ O aplicativo está completo do ponto de vista de estrutura e fluxo: 17 telas, 10
 ## Qualidade (última execução, 01/12/2026)
 - Lint: 0 erros, 0 avisos
 - Typecheck (main + renderer): ok
-- Testes unitários: 34/34
+- Testes unitários: 48/48
 - Teste ponta a ponta no Electron: 14/14, incluindo render real 1080×1920 + mobile + capa conferidos com ffprobe
+- Teste de layout: 32 telas × 4 tamanhos de janela (1024×680 a 1920×1080), 0 problemas
+- Teste de comportamento (campos, filtros, busca, autosave, diálogos): 12/12
 - Varredura de segredos: 0 achados
 - Instalador: `release/HISTORIEI-Setup.exe` (≈111 MB) gerado com makensis nativo — instalação no Windows ainda não testada
 
