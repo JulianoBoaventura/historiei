@@ -52,6 +52,13 @@ describe.skipIf(!MEDIA || !OUT)('planos de benchmark', () => {
       const words = Array.from({ length: Math.floor(D * 2.5) }, (_, i) => ({ text: i % 7 === 0 ? `${1900 + (i % 100)}` : 'palavra', start: i * 400, end: i * 400 + 350 }));
       const cues = wordsToCues(words);
       const plan = buildRenderPlan({ composition: comp, preset, media, style, captionStyle: style.data.textStyle!, cues, loudnessNormalize: true, output: `out_${D}.mp4` });
+      // Versões antigas do app (um FFmpeg só) devolvem { args, ass }: grava no formato antigo para comparar antes/depois.
+      const legacy = plan as unknown as { args?: string[]; ass?: string | null };
+      if (legacy.args) {
+        writeFileSync(join(OUT, `plan_${D}.json`), JSON.stringify({ durationSec: D, scenes: n, args: legacy.args, totalMs: plan.totalMs }));
+        writeFileSync(join(OUT, `subs_${D}.ass`), legacy.ass ?? '');
+        continue;
+      }
       // Cada duração ganha sua pasta (os nomes intermediários do plano são relativos a ela).
       const dir = join(OUT, `d${D}`);
       mkdirSync(dir, { recursive: true });
